@@ -63,7 +63,7 @@ export default function HomePage() {
   const [activeSample, setActiveSample] = useState<{ clip: SampleClipConfig; url: string } | null>(null);
   const currentVideoSrc = activeSample ? activeSample.url : videoSrc;
 
-  const isVideoFullyVisible = useVisibility(heroStageRef, 0.75);
+  const videoPosition = useVisibility(heroStageRef, 0.75);
 
   useEffect(() => {
     setIsVideoReady(false);
@@ -546,6 +546,16 @@ export default function HomePage() {
                 Signup&quot; to reserve your Founder&apos;s Pass and receive launch updates.
               </p>
             </details>
+            <details className="faq-item">
+              <summary>Who handles payments, and how do I cancel?</summary>
+              <p>
+                Website subscriptions are sold through Paddle, our authorized reseller and merchant of
+                record, so your receipt comes from Paddle and the charge shows on your statement as
+                PADDLE.NET* KIDOCOACH. We never see your card details. You can cancel anytime from your{' '}
+                <Link to="/profile">Profile page</Link> and keep access until the end of the period you
+                paid for. App Store and Google Play subscriptions are managed in those stores.
+              </p>
+            </details>
             <details className="faq-item" id="video-transcripts">
               <summary>What does Becky say in the videos? (Transcripts)</summary>
               <p>
@@ -579,7 +589,7 @@ export default function HomePage() {
         </footer>
       </section>
 
-      {!isVideoFullyVisible ? (
+      {videoPosition === 'below' ? (
         <button
           className="scroll-cue"
           type="button"

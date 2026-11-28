@@ -302,6 +302,15 @@ test('website checkout sends the saved referral and trimmed coupon, opens Paddle
   assert.deepEqual(opened, [{ id: TXN, email: 'parent@example.test' }]);
   assert.equal(service.formatPlanPrice({ amount: 3999, currency: 'usd', interval: 'year', intervalCount: 1 }, 'en-US'),
     '$39.99 / year');
+  assert.match(service.planRenewalTerms({ amount: 999, currency: 'usd', interval: 'month', intervalCount: 1,
+    trialDays: 7 }, 'en-US'), /^Free for 7 days, then \$9\.99 \/ month\. Renews automatically until you cancel\./);
+  assert.match(service.planRenewalTerms({ amount: 3999, currency: 'usd', interval: 'year', intervalCount: 1,
+    trialDays: null }, 'en-US'), /^\$39\.99 \/ year, charged today\./);
+  const yearly = { priceId: 'y', amount: 4999, currency: 'usd', interval: 'year', intervalCount: 1, trialDays: 7 };
+  const quarterly = { priceId: 'q', amount: 2499, currency: 'usd', interval: 'month', intervalCount: 3, trialDays: null };
+  assert.deepEqual([...service.planSavings([yearly, quarterly])], [['y', 49]]);
+  assert.equal(service.formatMonthlyPrice(yearly, 'en-US'), '$4.17 / month');
+  assert.equal(service.planPeriodLabel(quarterly), 'Every 3 months');
   auth.currentUser.isAnonymous = true;
   await assert.rejects(service.startCheckout('family', PRICE, ''), /Sign in/);
   assert.equal(calls.length, 1);

@@ -40,6 +40,16 @@ function monthlyBreakdown(priceString: string, price: number, months: number): s
   return `${currencySymbol}${(price / months).toFixed(2)} / month`;
 }
 
+// Free trial length from the store's introductory offer (e.g. "1 week"), or null when the
+// product has none. Never advertise a trial the store doesn't actually grant.
+function freeTrialLength(pkg?: PurchasesPackage): string | null {
+  const intro = pkg?.product.introPrice;
+  if (!intro || intro.price !== 0 || intro.periodNumberOfUnits <= 0) return null;
+  const count = intro.periodNumberOfUnits * Math.max(intro.cycles, 1);
+  const unit = intro.periodUnit.toLowerCase();
+  return `${count} ${unit}${count === 1 ? '' : 's'}`;
+}
+
 type PlanCardProps = {
   title: string;
   badge?: string;
@@ -131,9 +141,12 @@ export default function PaywallScreen() {
     ? `Billed ${threeMonthPackage.product.priceString} every 3 months`
     : 'Billed $24.99 every 3 months';
 
-  const trialSubtitle = annualPackage
-    ? `1 week free, then ${annualPackage.product.priceString} annually`
-    : `1 week free, then ${FALLBACK_YEARLY_PRICE.replace('/year', ' annually')}`;
+  const annualTrial = freeTrialLength(annualPackage);
+  const selectedTrial = freeTrialLength(selectedPackage);
+  const yearlyPriceString = annualPackage?.product.priceString ?? FALLBACK_YEARLY_PRICE.replace('/year', '');
+  const trialSubtitle = annualTrial
+    ? `${annualTrial} free, then ${yearlyPriceString} annually`
+    : `${yearlyPriceString} a year · Cancel anytime`;
 
   const ctaPriceLabel = selectedPackage
     ? selectedPackage.product.priceString
@@ -291,7 +304,7 @@ export default function PaywallScreen() {
           <Text style={styles.headlineAccent}>Together</Text>
         </Text>
 
-        <Text style={styles.trialSubtitle}>{loadingOfferings ? '1 week free, then $49.99 annually' : trialSubtitle}</Text>
+        <Text style={styles.trialSubtitle}>{loadingOfferings ? ' ' : trialSubtitle}</Text>
 
         <View style={styles.plansWrap}>
           <PlanCard
@@ -311,15 +324,17 @@ export default function PaywallScreen() {
           />
         </View>
 
-        <View style={styles.notifyRow}>
-          <Text style={styles.notifyLabel}>Notify me before trial ends</Text>
-          <Switch
-            value={notifyBeforeTrialEnds}
-            onValueChange={handleToggleNotify}
-            trackColor={{ false: '#D9DEE5', true: colors.teal }}
-            thumbColor="#FFF"
-          />
-        </View>
+        {selectedTrial ? (
+          <View style={styles.notifyRow}>
+            <Text style={styles.notifyLabel}>Notify me before trial ends</Text>
+            <Switch
+              value={notifyBeforeTrialEnds}
+              onValueChange={handleToggleNotify}
+              trackColor={{ false: '#D9DEE5', true: colors.teal }}
+              thumbColor="#FFF"
+            />
+          </View>
+        ) : null}
 
         <TouchableOpacity
           style={[styles.ctaButton, (purchasing || restoring || loadingOfferings) && styles.ctaButtonDisabled]}
@@ -331,7 +346,7 @@ export default function PaywallScreen() {
             <ActivityIndicator color={colors.teal} />
           ) : (
             <Text style={styles.ctaText}>
-              {selectedPlan === 'annual' ? 'Start 1 Week Free' : `Subscribe for ${ctaPriceLabel}`}
+              {selectedTrial ? `Start ${selectedTrial} free` : `Subscribe for ${ctaPriceLabel}`}
             </Text>
           )}
         </TouchableOpacity>

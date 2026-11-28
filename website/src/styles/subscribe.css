@@ -157,3 +157,162 @@
   font-size: 0.9rem;
   opacity: 0.8;
 }
+
+.plan-picker {
+  margin-top: 24px;
+}
+
+.plan-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+
+.subscription-card .plan-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 18px 16px 14px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.plan-card.is-selected {
+  border-color: #126480;
+  box-shadow: 0 6px 18px rgba(18, 100, 128, 0.18);
+}
+
+.plan-card:focus-within {
+  outline: 3px solid rgba(18, 100, 128, 0.35);
+  outline-offset: 2px;
+}
+
+.subscription-card .plan-card input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+}
+
+.plan-badge {
+  position: absolute;
+  top: -11px;
+  right: 12px;
+  background: linear-gradient(135deg, #268ead, #126480);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.plan-title {
+  font-weight: 800;
+}
+
+.plan-price {
+  font-family: 'Baloo 2', sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.plan-sub {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.plan-perk {
+  font-size: 13px;
+  font-weight: 700;
+  color: #126480;
+}
+
+.coupon-field {
+  margin-bottom: 4px;
+}
+
+.subscription-card .link-button,
+.subscription-card .secondary-button {
+  background: transparent;
+  color: var(--ink-1);
+}
+
+.subscription-card .link-button {
+  border: 0;
+  width: auto;
+  padding: 0;
+  margin: 0 0 12px;
+  text-decoration: underline;
+  font-size: 14px;
+}
+
+.subscription-card .checkout-cta {
+  background: linear-gradient(135deg, #268ead, #126480);
+  border: 0;
+  font-weight: 800;
+  font-size: 17px;
+  min-height: 52px;
+  margin-bottom: 8px;
+}
+
+.checkout-fineprint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.checkout-trust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.payment-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.payment-methods li {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #fff;
+}
+
+.checkout-faq {
+  margin: 12px 0 20px;
+  font-size: 14px;
+}
+
+.checkout-faq summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.checkout-faq p {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+}
+
+.secondary-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}

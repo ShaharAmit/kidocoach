@@ -179,6 +179,11 @@ subscriptions before deleting data. `billing_customers/{uid}` maps the UID to it
    - **Checkout > Website approval:** approve `kidocoach.app` (live requires pricing, terms,
      privacy and refund-policy pages). **Checkout settings:** set the default payment link to
      `https://kidocoach.app/profile`.
+   - **Branding (do it on both accounts):** **Checkout settings > Overlay** brand colour `#126480`
+     (the site's primary teal); **Business account > Statement descriptor** `KIDOCOACH`, so cards
+     show `PADDLE.NET* KIDOCOACH`, as the Profile page and FAQ promise. The checkout's seller name
+     comes from the account's display name, which only Paddle support can change: ask them to set
+     it to `KidoCoach`.
    - Optional: **Discounts** with a code (see Coupons).
 2. **RevenueCat** (the **same project** as iOS/Android):
    - **Project settings > Apps > + New > Paddle**: paste a Paddle API key with the permissions

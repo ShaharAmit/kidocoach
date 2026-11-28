@@ -49,6 +49,53 @@ export function formatPlanPrice(plan: WebPlan, locale?: string): string {
   return `${price} / ${every}`;
 }
 
+const MONTHS_PER_INTERVAL: Record<string, number> = { day: 12 / 365, week: 12 / 52, month: 1, year: 12 };
+
+/** Price per month in major units, for comparing plans with different billing intervals. */
+export function planMonthlyAmount(plan: WebPlan): number | null {
+  const months = (MONTHS_PER_INTERVAL[plan.interval] ?? 0) * plan.intervalCount;
+  return months > 0 ? planMajorAmount(plan) / months : null;
+}
+
+export function formatMonthlyPrice(plan: WebPlan, locale?: string): string | null {
+  const monthly = planMonthlyAmount(plan);
+  if (monthly === null) return null;
+  return `${new Intl.NumberFormat(locale, { style: 'currency', currency: plan.currency.toUpperCase() })
+    .format(monthly)} / month`;
+}
+
+/** Whole-percent saving of each plan against the priciest per-month plan in the same currency. */
+export function planSavings(plans: WebPlan[]): Map<string, number> {
+  const savings = new Map<string, number>();
+  for (const plan of plans) {
+    const monthly = planMonthlyAmount(plan);
+    const peers = plans.filter((p) => p.currency === plan.currency)
+      .map(planMonthlyAmount).filter((m): m is number => m !== null);
+    const highest = Math.max(...peers);
+    if (monthly === null || !(highest > 0)) continue;
+    const percent = Math.floor((1 - monthly / highest) * 100);
+    if (percent >= 5) savings.set(plan.priceId, percent);
+  }
+  return savings;
+}
+
+/** Card title for a plan, from its billing period (plan names are often the same product name). */
+export function planPeriodLabel(plan: WebPlan): string {
+  const n = plan.intervalCount;
+  if (n === 1) return ({ day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' } as Record<string, string>)[plan.interval]
+    ?? plan.name;
+  return `Every ${n} ${plan.interval}s`;
+}
+
+/** Plain-language auto-renewal disclosure shown next to each plan, before checkout. */
+export function planRenewalTerms(plan: WebPlan, locale?: string): string {
+  const price = formatPlanPrice(plan, locale);
+  const start = plan.trialDays
+    ? `Free for ${plan.trialDays} days, then ${price}.`
+    : `${price}, charged today.`;
+  return `${start} Renews automatically until you cancel. Cancel anytime; you keep access until the end of the period you paid for.`;
+}
+
 export function storeLabel(store: BillingStore | null): string {
   switch (store) {
     case 'app_store': case 'mac_app_store': return 'the App Store';
