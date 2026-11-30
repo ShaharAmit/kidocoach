@@ -30,6 +30,33 @@ service cloud.firestore {
         allow read: if request.auth != null && request.auth.uid == userId;
         allow write: if false;
       }
+
+      // Additional children (ADR-026): same collections as above, one level down. The first
+      // child keeps the collections directly under users/{userId}; profiles are fields of the
+      // user document, so nothing is stored at children/{childId} itself.
+      match /children/{childId} {
+        match /routines/{routineId} {
+          allow read, write: if request.auth != null && request.auth.uid == userId;
+
+          match /activities/{activityId} {
+            allow read, write: if request.auth != null && request.auth.uid == userId;
+          }
+        }
+
+        match /trophies/{trophyId} {
+          allow read, write: if request.auth != null && request.auth.uid == userId;
+        }
+
+        match /stats/{statsId} {
+          allow read: if request.auth != null && request.auth.uid == userId;
+          allow write: if false;
+        }
+
+        match /awards/{awardId} {
+          allow read: if request.auth != null && request.auth.uid == userId;
+          allow write: if false;
+        }
+      }
     }
 
     // Audio cache registry — keys embed children's names, so clients never read or list it.

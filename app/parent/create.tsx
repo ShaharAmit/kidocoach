@@ -15,17 +15,20 @@ import { Stack, router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+import { getDoc, getDocs } from 'firebase/firestore';
 import { saveRoutine } from '../../hooks/useRoutine';
 import { useIsOnline } from '../../hooks/useIsOnline';
+import { useFamily } from '../../hooks/useFamily';
 import { cancelNotificationsForRoutine, scheduleRoutineNotification } from '../../services/notifications';
 import { prioritizeActivityAssets } from '../../services/assetCacheService';
 import { useActivityCatalogRevision } from '../../services/activityCatalog';
 import { ensureAudioForRoutine } from '../../services/tts';
 import { ChildProfile, Routine, ActivityKey, DurationMode } from '../../types';
 import { activityKeysForSegment, defaultDurationMinutes, defaultDurationMode, getActivityMeta, resolveDurationMode, starsForStep } from '../../constants/activities';
-import { db, ensureAuth } from '../../services/firebase';
+import { ensureAuth } from '../../services/firebase';
 import { getChildProfile, saveChildProfile, saveUserProfileDoc } from '../../services/profile';
+import { childCollection, childDoc } from '../../services/childPaths';
+import { PRIMARY_CHILD_ID, childIdOf, routineIdFor } from '../../utils/children';
 import { colors, contentColumn, fs, ms, s, vs } from '../../theme';
 import { retryLocalImage, useLocalImage } from '../../utils/localImages';
 import { completionStorageKey } from '../../utils/dailyCompletion';
@@ -119,9 +122,10 @@ function cloneDrafts(source: SegmentDrafts): SegmentDrafts {
 
 async function readExistingActivityEntries(
   userId: string,
+  childId: string,
   routineId: DaySegment
 ): Promise<ActivityEntry[]> {
-  const docs = await getDocs(collection(db, 'users', userId, 'routines', routineId, 'activities'));
+  const docs = await getDocs(childCollection(userId, childId, 'routines', routineId, 'activities'));
   return docs.docs
     .map((d, index) => {
       const data = d.data() as Record<string, unknown>;
@@ -150,10 +154,10 @@ async function readExistingActivityEntries(
     .sort((a, b) => a.order - b.order);
 }
 
-async function readSegmentDraft(userId: string, segment: DaySegment): Promise<SegmentDraft> {
+async function readSegmentDraft(userId: string, childId: string, segment: DaySegment): Promise<SegmentDraft> {
   const [routineSnap, entries] = await Promise.all([
-    getDoc(doc(db, 'users', userId, 'routines', segment)),
-    readExistingActivityEntries(userId, segment),
+    getDoc(childDoc(userId, childId, 'routines', segment)),
+    readExistingActivityEntries(userId, childId, segment),
   ]);
 
   const routineData = routineSnap.exists() ? (routineSnap.data() as Record<string, unknown>) : null;
@@ -197,7 +201,7 @@ function segmentHasChanged(current: SegmentDraft, original: SegmentDraft): boole
 }
 
 async function remapLocalDailyCompletionForUpdatedActivities(
-  routineId: DaySegment,
+  routineId: string,
   next: ActivityEntry[]
 ): Promise<void> {
   const storageKey = completionStorageKey(routineId);
@@ -238,6 +242,7 @@ export default function CreateRoutineScreen() {
   const moonSource = useLocalImage(MOON_IMAGE);
   const [activeSegment, setActiveSegment] = useState<DaySegment>('morning');
   const [profile, setProfile] = useState<ChildProfile | null>(null);
+  const { children: familyChildren, activeChildId, loading: familyLoading } = useFamily();
   const [drafts, setDrafts] = useState<SegmentDrafts>({
     morning: makeEmptyDraft('morning'),
     evening: makeEmptyDraft('evening'),
@@ -285,8 +290,11 @@ export default function CreateRoutineScreen() {
     return [fallback, ...options.filter((time) => time !== fallback)];
   }, [timePicker.segment, timePicker.time]);
 
+  // This screen stays mounted in the tab navigator, so reload when the parent switches children.
   useEffect(() => {
+    if (familyLoading) return;
     let mounted = true;
+    setLoaded(false);
 
     async function loadData() {
       const user = await ensureAuth();
@@ -300,9 +308,10 @@ export default function CreateRoutineScreen() {
         return;
       }
 
+      const childId = childIdOf(localProfile);
       const [morningDraft, eveningDraft] = await Promise.all([
-        readSegmentDraft(user.uid, 'morning'),
-        readSegmentDraft(user.uid, 'evening'),
+        readSegmentDraft(user.uid, childId, 'morning'),
+        readSegmentDraft(user.uid, childId, 'evening'),
       ]);
 
       const nextDrafts: SegmentDrafts = {
@@ -325,7 +334,7 @@ export default function CreateRoutineScreen() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [activeChildId, familyLoading]);
 
   const openEditTime = useCallback((entry: ActivityEntry) => {
     setTimePicker({
@@ -489,6 +498,7 @@ export default function CreateRoutineScreen() {
         throw new Error('The family account changed. Reopen the activity manager before saving.');
       }
       const nextDrafts = cloneDrafts(drafts);
+      const childId = childIdOf(profile);
 
       for (const segment of changedSegments) {
         const segmentDraft = nextDrafts[segment];
@@ -496,8 +506,9 @@ export default function CreateRoutineScreen() {
         const scheduledTime = normalizedEntries[0]?.time ?? DEFAULT_TIMES[segment];
 
         const routine: Routine = {
-          id: segment,
+          id: routineIdFor(childId, segment),
           userId: user.uid,
+          ...(childId === PRIMARY_CHILD_ID ? {} : { childId }),
           childName: profile.childName.trim(),
           childAge: profile.age,
           avatarId: profile.avatarId,
@@ -530,7 +541,7 @@ export default function CreateRoutineScreen() {
         }
 
         await remapLocalDailyCompletionForUpdatedActivities(
-          segment,
+          routine.id,
           normalizedEntries
         );
 
@@ -593,7 +604,9 @@ export default function CreateRoutineScreen() {
           >
             {/* Custom in-page header row */}
             <InPageHeader
-              title={activeSegment === 'morning' ? 'Morning routines' : 'Evening routines'}
+              title={familyChildren.length > 1 && profile
+                ? `${profile.childName}: ${activeSegment}`
+                : activeSegment === 'morning' ? 'Morning routines' : 'Evening routines'}
               onBack={() => router.back()}
               evening={isEvening}
               icon={

@@ -1,11 +1,15 @@
 import { httpsCallable } from 'firebase/functions';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
-import { db, ensureAuth, functions } from './firebase';
-import { getChildProfile, saveChildProfile } from './profile';
+import { getDoc, getDocs } from 'firebase/firestore';
+import { ensureAuth, functions } from './firebase';
+import { childCollection, childDoc } from './childPaths';
+import { backUpUnsyncedChildren, cacheChildStars } from './profile';
+import { PRIMARY_CHILD_ID, parseRoutineId } from '../utils/children';
 
 interface AwardRoutineStepStarRequest {
   userId: string;
+  /** Owner of the stars; omitted for the primary child. */
+  childId?: string;
   routineId: string;
   date: string; // YYYY-MM-DD
   segment: 'morning' | 'evening';
@@ -54,57 +58,94 @@ export async function queueRoutineStepStars(payload: AwardRoutineStepStarRequest
   });
 }
 
+/** The server refuses stars for a child that isn't in the family's cloud document. */
+function isChildMissingError(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === 'functions/not-found';
+}
+
 export function flushPendingStepStars(userId: string): Promise<void> {
   if (pendingFlush) return pendingFlush;
   pendingFlush = (async () => {
+    const repaired = new Set<string>();
+    const sameAward = (a: AwardRoutineStepStarRequest, b: AwardRoutineStepStarRequest) =>
+      a.date === b.date && a.routineId === b.routineId && a.segment === b.segment && a.stepId === b.stepId;
     while (true) {
       await pendingWrite;
       const pending = await getPendingAwards(userId);
       if (pending.length === 0) break;
       const current = pending[0];
+      const childId = awardChildId(current);
       try {
         const award = await awardRoutineStepStar(current);
-        const profile = await getChildProfile();
-        if (profile?.userId === userId) {
-          await saveChildProfile({ ...profile, totalStarsEarned: award.totalStars, updatedAt: Date.now() });
-        }
-        await updatePendingAwards(userId, (items) => items.filter((item) =>
-          !(item.date === current.date && item.routineId === current.routineId
-            && item.segment === current.segment && item.stepId === current.stepId)));
+        await cacheChildStars(userId, childId, award.totalStars);
       } catch (err) {
-        console.warn('[Stars] Pending task award will retry:', err);
-        break;
+        if (!isChildMissingError(err)) {
+          console.warn('[Stars] Pending task award will retry:', err);
+          break;
+        }
+        if (!repaired.has(childId)) {
+          // The child's backup may never have completed (e.g. the app closed mid-save): finish it, then retry.
+          repaired.add(childId);
+          const stillUnsynced = await backUpUnsyncedChildren(userId).catch(() => [childId]);
+          if (stillUnsynced.includes(childId)) break;
+          continue;
+        }
+        // Backed up and still unknown to the server: the child was removed. Its stars have no
+        // owner, and keeping them would block every other child's stars behind them.
+        console.warn('[Stars] Dropping a star for a removed child.');
       }
+      await updatePendingAwards(userId, (items) => items.filter((item) => !sameAward(item, current)));
     }
   })().finally(() => { pendingFlush = null; });
   return pendingFlush;
 }
 
-/** Stars earned offline that the server hasn't counted yet. */
-export async function getPendingStarCount(userId: string): Promise<number> {
+/** Awards queued before multi-child carry no child; their routine id still identifies it. */
+function awardChildId(award: AwardRoutineStepStarRequest): string {
+  return award.childId ?? parseRoutineId(award.routineId).childId;
+}
+
+/** One child's stars earned offline that the server hasn't counted yet. */
+export async function getPendingStarCount(userId: string, childId: string = PRIMARY_CHILD_ID): Promise<number> {
   const pending = await getPendingAwards(userId);
-  return pending.reduce((sum, item) => sum + (item.stars ?? 1), 0);
+  return pending
+    .filter((item) => awardChildId(item) === childId)
+    .reduce((sum, item) => sum + (item.stars ?? 1), 0);
+}
+
+/** A queued star no longer has an owner once its child is removed. */
+export async function dropPendingStarsForChild(userId: string, childId: string): Promise<void> {
+  await updatePendingAwards(userId, (pending) => pending.filter((item) => awardChildId(item) !== childId));
+}
+
+/** Drops every queued star (the family was reset). */
+export async function clearPendingStars(userId: string): Promise<void> {
+  await updatePendingAwards(userId, () => []);
 }
 
 /** Last known server total (live when reachable, else the cached profile) plus offline-earned stars. */
-export async function getDisplayedTotalStars(userId: string, cachedTotal: number): Promise<number> {
+export async function getDisplayedTotalStars(
+  userId: string,
+  cachedTotal: number,
+  childId: string = PRIMARY_CHILD_ID
+): Promise<number> {
   const [remote, pending] = await Promise.all([
-    getUserTotalStars(userId).catch(() => null),
-    getPendingStarCount(userId),
+    getUserTotalStars(userId, childId).catch(() => null),
+    getPendingStarCount(userId, childId),
   ]);
   return Math.max(cachedTotal, remote ?? 0) + pending;
 }
 
-export async function getUserTotalStars(userId: string): Promise<number | null> {
+export async function getUserTotalStars(userId: string, childId: string = PRIMARY_CHILD_ID): Promise<number | null> {
   if (!userId) return null;
-  const statsRef = doc(db, 'users', userId, 'stats', 'main');
+  const statsRef = childDoc(userId, childId, 'stats', 'main');
   const snap = await getDoc(statsRef);
   if (snap.exists()) {
     const total = snap.data()?.totalStars;
     if (typeof total === 'number') return total;
   }
 
-  const awardsRef = collection(db, 'users', userId, 'awards');
+  const awardsRef = childCollection(userId, childId, 'awards');
   const awardsSnap = await getDocs(awardsRef);
   if (awardsSnap.empty) return null;
 
@@ -124,8 +165,10 @@ export async function awardRoutineStepStar(
     functions,
     'awardRoutineStepStar'
   );
+  const childId = awardChildId(payload);
   const result = await callable({
     ...payload,
+    childId: childId === PRIMARY_CHILD_ID ? undefined : childId,
     stars: payload.stars ?? 1,
   });
   return result.data;

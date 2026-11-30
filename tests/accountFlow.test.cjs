@@ -101,6 +101,7 @@ function harness(extraMocks = {}) {
     },
     'react-native': { Platform: { OS: 'android' }, TurboModuleRegistry: { get: () => null } },
     'expo-constants': { __esModule: true, default: {}, ExecutionEnvironment: { StoreClient: 'storeClient' } },
+    expo: { requireOptionalNativeModule: () => null },
     'expo-apple-authentication': { isAvailableAsync: async () => false },
     'expo-crypto': {},
     'expo-secure-store': {
@@ -164,7 +165,7 @@ test('backup stores every setup field using Firestore-compatible activity maps',
   ]);
   assert.deepEqual(saved.data.childProfile.answers, family().answers);
   assert.ok(saved.options.mergeFields.includes('childProfile'));
-  assert.deepEqual(await profiles.recoverChildProfile('guest'), family());
+  assert.deepEqual(await profiles.recoverFamily('guest'), [family()]);
 });
 
 test('local setup is hidden after switching Firebase users or signing out', async () => {
@@ -184,9 +185,9 @@ test('missing legacy profile requires setup, but network failures propagate', as
   const { load, state } = harness();
   const profiles = load('services/profile.ts');
   state.remote = { childName: 'Liam', age: 7 };
-  assert.equal(await profiles.recoverChildProfile('guest'), null);
+  assert.deepEqual(await profiles.recoverFamily('guest'), []);
   state.remoteError = new Error('offline');
-  await assert.rejects(profiles.recoverChildProfile('guest'), /offline/);
+  await assert.rejects(profiles.recoverFamily('guest'), /offline/);
 });
 
 test('account recovery clears shared completions and recreates device-local reminders only', async () => {
@@ -203,7 +204,8 @@ test('account recovery clears shared completions and recreates device-local remi
   assert.deepEqual(state.cancelled, ['routine-old']);
   assert.equal(items.has('daily_completion_morning'), false);
   assert.equal(items.get('paid_status_v2'), '1');
-  assert.equal(JSON.parse(items.get('child_profile_v1')).userId, 'linked');
+  assert.equal(items.has('child_profile_v1'), false, 'the single-child profile key is retired');
+  assert.equal(JSON.parse(items.get('child_profiles_v2')).userId, 'linked');
   assert.equal(state.scheduled[0].notificationId, undefined);
   assert.equal(state.writes.length, 0);
 });
@@ -215,7 +217,7 @@ test('offline same-account recovery preserves the usable local setup and reminde
   items.set('daily_completion_morning', 'current progress');
   state.remoteError = new Error('offline');
   await assert.rejects(load('services/accountSession.ts').recoverSignedInFamily(), /offline/);
-  assert.deepEqual(JSON.parse(items.get('child_profile_v1')), family());
+  assert.deepEqual(JSON.parse(items.get('child_profiles_v2')).children, [family()]);
   assert.equal(items.get('daily_completion_morning'), 'current progress');
   assert.deepEqual(state.cancelled, []);
 });
@@ -229,6 +231,7 @@ test('failed cross-account recovery isolates the previous family without clearin
   state.remoteError = new Error('offline');
   await assert.rejects(load('services/accountSession.ts').recoverSignedInFamily(), /offline/);
   assert.equal(items.has('child_profile_v1'), false);
+  assert.equal(items.has('child_profiles_v2'), false);
   assert.equal(items.has('daily_completion_morning'), false);
   assert.equal(items.get('paid_status_v2'), '1');
   assert.equal(secureItems.has('parental_lock_v1'), false, 'previous family parent lock is cleared');

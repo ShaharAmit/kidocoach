@@ -6,7 +6,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { getHomeViewMode, subscribeHomeViewMode } from '../services/homeViewState';
 import { getPaidStatus, refreshPaidStatusFromRevenueCat, startPaidStatusSync } from '../services/subscription';
-import { hasCompletedOnboarding } from '../services/profile';
+import { hasCompletedOnboarding, setActiveChildId } from '../services/profile';
+import { syncSignedInFamily } from '../services/accountSession';
+import { parseRoutineId } from '../utils/children';
 import { getAccessRoute } from '../utils/accessRoute';
 import { isBootComplete } from '../services/bootState';
 import { onAppEnteredForeground, onAppLeftForeground } from '../services/assetCacheService';
@@ -33,6 +35,13 @@ function gatedTabListener(href: '/profile' | '/settings', enabled = true) {
 }
 
 
+
+// Screens without a tab button. Not `href: null`: expo-router 58 redirects any navigation to a
+// hidden tab back to the first tab, which made the Activity Manager unreachable.
+const HIDDEN_TAB = {
+  tabBarButton: () => null,
+  tabBarItemStyle: { display: 'none' as const, width: 0 },
+};
 
 function HeaderTitle({ segment }: { segment: DaySegment }) {
   return (
@@ -132,6 +141,8 @@ export default function RootLayout() {
       if (state === 'active') {
         if (isBootComplete()) {
           onAppEnteredForeground().catch((err) => console.warn('[RootLayout] Catalog refresh failed:', err));
+          // Children added or removed on the parent's other device (linked accounts only).
+          syncSignedInFamily().catch((err) => console.warn('[RootLayout] Family sync failed:', err));
         }
       } else if (state === 'background') {
         onAppLeftForeground();
@@ -181,10 +192,15 @@ export default function RootLayout() {
         url?: string;
       };
 
+      if (!data?.routineId) return;
+      // Open the routines of the child the reminder is for.
+      const showChild = setActiveChildId(parseRoutineId(data.routineId).childId).catch((err) => {
+        console.warn('[RootLayout] Could not switch to the reminded child:', err);
+      });
       // Before boot, app/loading.tsx routes home itself once assets are ready.
-      if (data?.routineId && isBootComplete()) {
-        router.push('/' as never);
-      }
+      if (isBootComplete()) void showChild.then(() => router.push('/' as never));
+      // Handled once: a later cold start must not switch back to this reminder's child.
+      Notifications.clearLastNotificationResponse();
     },
     []
   );
@@ -399,13 +415,13 @@ export default function RootLayout() {
               ),
             }}
           />
-          <Tabs.Screen name="loading" options={{ href: null }} />
-          <Tabs.Screen name="onboarding" options={{ href: null }} />
-          <Tabs.Screen name="paywall" options={{ href: null }} />
+          <Tabs.Screen name="loading" options={HIDDEN_TAB} />
+          <Tabs.Screen name="onboarding" options={HIDDEN_TAB} />
+          <Tabs.Screen name="paywall" options={HIDDEN_TAB} />
           <Tabs.Screen
             name="parent/create"
             options={{
-              href: null,
+              ...HIDDEN_TAB,
               title: 'Activity Manager',
               headerShown: false,
               tabBarStyle: { display: 'none' },

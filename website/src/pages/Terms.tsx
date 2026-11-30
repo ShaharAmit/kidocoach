@@ -1,5 +1,6 @@
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { usePartnerProgramOpen } from '../hooks/usePartnerProgramOpen';
+import PageShell from '../components/PageShell';
 import '../styles/legal.css';
 
 export default function TermsPage() {
@@ -8,12 +9,8 @@ export default function TermsPage() {
   // Partner terms are shown while the program is public, or when opened from the partner page.
   const showPartnerTerms = programOpen || hash === '#partners';
   return (
-    <main className="legal-shell">
-      <article className="legal-card">
-        <Link to="/" className="back-link">
-          Back to Home
-        </Link>
-
+    <PageShell width="legal">
+      <article className="card legal-card">
         <h1>Terms and Conditions</h1>
         <p className="meta">Kidocoach | Last updated: 25/10/2026</p>
 
@@ -95,6 +92,6 @@ export default function TermsPage() {
           </p>
         </section>
       </article>
-    </main>
+    </PageShell>
   );
 }

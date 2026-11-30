@@ -9,6 +9,7 @@ import { captureReferral, readReferral, trackReferralClick } from './services/re
 import { trackEvent, trackPageView } from './services/analytics';
 import { describeEntry } from './services/analyticsEvents';
 import ConsentBanner from './components/ConsentBanner';
+import { Loading, Notice } from './components/ui';
 
 const SITE_URL = 'https://kidocoach.app';
 const ProfilePage = lazy(() => import('./pages/Profile'));
@@ -141,7 +142,7 @@ function RouteSeoSync() {
     }
   }, [location.pathname, location.search]);
 
-  return promotionError ? <p role="alert">{promotionError}</p> : null;
+  return promotionError ? <Notice tone="error" role="alert" className="app-alert">{promotionError}</Notice> : null;
 }
 
 // New pages open at the top (or at their #hash); Back/Forward keep the browser's restored position.
@@ -177,9 +178,9 @@ export default function App() {
         <Route path="/visual-routine-schedule-for-kids" element={<RoutineGuidePage variant="visual" />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
-        <Route path="/profile" element={<Suspense fallback={<p>Loading profile...</p>}><ProfilePage /></Suspense>} />
-        <Route path="/partners" element={<Suspense fallback={<p>Loading...</p>}><PartnersPage /></Suspense>} />
-        <Route path="/email-preferences" element={<Suspense fallback={<p>Loading...</p>}><EmailPreferencesPage /></Suspense>} />
+        <Route path="/profile" element={<Suspense fallback={<Loading page label="Loading profile..." />}><ProfilePage /></Suspense>} />
+        <Route path="/partners" element={<Suspense fallback={<Loading page />}><PartnersPage /></Suspense>} />
+        <Route path="/email-preferences" element={<Suspense fallback={<Loading page />}><EmailPreferencesPage /></Suspense>} />
         <Route path="/affiliates" element={<LegacyAccountRedirect path="/partners" />} />
         <Route path="/subscribe" element={<LegacyAccountRedirect path="/profile" />} />
         <Route path="*" element={<Navigate to="/" replace />} />

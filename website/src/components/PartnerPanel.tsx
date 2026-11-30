@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { sendEmailVerification } from 'firebase/auth';
 import { auth } from '../services/firebase';
 import {
@@ -7,6 +6,7 @@ import {
   updatePartnerSettings, type CodeCheck, type PartnerAccess, type PartnerSummary, type PayoutMethod,
 } from '../services/partner';
 import { trackEvent } from '../services/analytics';
+import { Button, ButtonLink, Card, Field, Loading, Notice } from './ui';
 
 const CODE_HINT = /^[a-z0-9][a-z0-9_-]{2,31}$/;
 
@@ -26,19 +26,20 @@ function PayoutFields({ method, email, busy, onMethod, onEmail }: {
 }) {
   return (
     <>
-      <label>How should we pay you?
+      <Field label="How should we pay you?">
         <select value={method} onChange={(e) => onMethod(e.target.value as PayoutMethod)} disabled={busy}>
           {(Object.keys(METHOD_LABEL) as PayoutMethod[]).map((key) => <option key={key} value={key}>{METHOD_LABEL[key]}</option>)}
         </select>
-      </label>
-      <label>{method === 'paypal' ? 'PayPal email' : 'Email for Wise'}<input type="email" value={email} required
-        onChange={(e) => onEmail(e.target.value)} disabled={busy} /></label>
-      <p className="field-help">{PAYOUT_METHOD_HELP[method]}</p>
+      </Field>
+      <Field label={method === 'paypal' ? 'PayPal email' : 'Email for Wise'} hint={PAYOUT_METHOD_HELP[method]}>
+        <input type="email" value={email} required onChange={(e) => onEmail(e.target.value)} disabled={busy} />
+      </Field>
     </>
   );
 }
 
 const STATUS_LABEL = { pending: 'Pending (30-day hold)', approved: 'Approved', paid: 'Paid', void: 'Refunded' };
+const STATUS_BADGE = { pending: 'badge', approved: 'badge badge--success', paid: 'badge badge--success', void: 'badge badge--muted' };
 
 function JoinForm({ defaultName, defaultEmail, onJoined }: {
   defaultName: string; defaultEmail: string; onJoined: () => void;
@@ -86,27 +87,32 @@ function JoinForm({ defaultName, defaultEmail, onJoined }: {
   const codeStatus = !normalized ? '' : !CODE_HINT.test(normalized) ? JOIN_MESSAGES.invalid_code
     : !check ? 'Checking...' : check.available ? `Available: https://kidocoach.app/?ref=${check.code}`
       : JOIN_MESSAGES[check.reason];
+  const codeTone = !CODE_HINT.test(normalized) || check?.available === false ? 'error' : check?.available ? 'success' : 'info';
 
   return (
-    <section className="subscription-card" aria-labelledby="join-heading">
+    <Card aria-labelledby="join-heading">
       <h2 id="join-heading">Create your partner link</h2>
-      <form onSubmit={(event) => void submit(event)}>
-        <label>Your code (it becomes your link and can&apos;t be changed later)
+      <form className="form" onSubmit={(event) => void submit(event)}>
+        <Field label="Your code" hint="It becomes your link and can&apos;t be changed later.">
           <input value={code} maxLength={32} autoCapitalize="none" spellCheck={false} required
             onChange={(e) => setCode(e.target.value)} disabled={busy} />
-        </label>
-        {codeStatus && <p role="status" aria-live="polite">{codeStatus}</p>}
-        <label>Name or brand<input value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} disabled={busy} /></label>
+        </Field>
+        {codeStatus && <Notice tone={codeTone} role="status" aria-live="polite">{codeStatus}</Notice>}
+        <Field label="Name or brand">
+          <input value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} disabled={busy} />
+        </Field>
         <PayoutFields method={payoutMethod} email={payoutEmail} busy={busy}
           onMethod={setPayoutMethod} onEmail={setPayoutEmail} />
-        <label className="checkbox-row"><input type="checkbox" checked={acceptTerms}
+        <label className="check-row"><input type="checkbox" checked={acceptTerms}
           onChange={(e) => setAcceptTerms(e.target.checked)} disabled={busy} />
-          I accept the <a href="/terms#partners" target="_blank" rel="noopener noreferrer">partner terms</a>
+          <span>I accept the <a href="/terms#partners" target="_blank" rel="noopener noreferrer">partner terms</a></span>
         </label>
-        <button disabled={busy || !acceptTerms || check?.available !== true}>Join the partner program</button>
+        <Button type="submit" size="lg" block busy={busy} disabled={!acceptTerms || check?.available !== true}>
+          Join the partner program
+        </Button>
       </form>
-      {message && <p role="alert">{message}</p>}
-    </section>
+      {message && <Notice tone="error" role="alert">{message}</Notice>}
+    </Card>
   );
 }
 
@@ -133,14 +139,18 @@ function SettingsForm({ summary, onSaved }: { summary: PartnerSummary; onSaved: 
   }
 
   return (
-    <form onSubmit={(event) => void save(event)}>
+    <form className="form" onSubmit={(event) => void save(event)}>
       <h3>Settings</h3>
-      <label>Name or brand<input value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} disabled={busy} /></label>
+      <Field label="Name or brand">
+        <input value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} disabled={busy} />
+      </Field>
       <PayoutFields method={payoutMethod} email={payoutEmail} busy={busy}
         onMethod={setPayoutMethod} onEmail={setPayoutEmail} />
-      <button disabled={busy || (name.trim() === summary.name && payoutEmail.trim() === summary.payoutEmail &&
-        payoutMethod === summary.payoutMethod)}>Save settings</button>
-      {message && <p role="status" aria-live="polite">{message}</p>}
+      <div className="btn-row">
+        <Button type="submit" busy={busy} disabled={name.trim() === summary.name && payoutEmail.trim() === summary.payoutEmail &&
+          payoutMethod === summary.payoutMethod}>Save settings</Button>
+      </div>
+      {message && <Notice tone={message === 'Saved.' ? 'success' : 'error'} role="status" aria-live="polite">{message}</Notice>}
     </form>
   );
 }
@@ -178,13 +188,15 @@ function VerifyEmail({ email, onVerified }: { email: string; onVerified: () => v
   };
 
   return (
-    <section className="subscription-card" aria-labelledby="verify-heading">
+    <Card aria-labelledby="verify-heading">
       <h2 id="verify-heading">You&apos;re invited to the KidoCoach partner program</h2>
-      <p>Verify {email} to continue.</p>
-      <button type="button" disabled={busy} onClick={() => void run(send)}>Send verification email</button>
-      <button type="button" disabled={busy} onClick={() => void run(check)}>I verified my email</button>
-      {message && <p role="status" aria-live="polite">{message}</p>}
-    </section>
+      <p>Verify <strong>{email}</strong> to continue.</p>
+      <div className="btn-row">
+        <Button disabled={busy} onClick={() => void run(send)}>Send verification email</Button>
+        <Button variant="secondary" disabled={busy} onClick={() => void run(check)}>I verified my email</Button>
+      </div>
+      {message && <Notice role="status" aria-live="polite">{message}</Notice>}
+    </Card>
   );
 }
 
@@ -223,19 +235,19 @@ export default function PartnerPanel({ uid, join, defaultName = '', defaultEmail
   const reload = () => setRevision((value) => value + 1);
 
   // Outside the partner page, failures stay silent so a hidden program isn't hinted at.
-  if (error) return join ? <p role="alert">{error} <button type="button" onClick={reload}>Retry</button></p> : null;
-  if (state === undefined) return join ? <p>Loading...</p> : null;
+  if (error) return join ? <Notice tone="error" role="alert">{error} <Button variant="link" onClick={reload}>Retry</Button></Notice> : null;
+  if (state === undefined) return join ? <Loading /> : null;
   const { summary, access } = state;
   if (summary === null) {
     if (access === 'verify_email') return <VerifyEmail email={defaultEmail || 'your email'} onVerified={reload} />;
     if (access !== 'join') return null;
     return join ? <JoinForm defaultName={defaultName} defaultEmail={defaultEmail} onJoined={reload} />
       : (
-        <section className="subscription-card" aria-labelledby="partner-invite-heading">
+        <Card aria-labelledby="partner-invite-heading">
           <h2 id="partner-invite-heading">KidoCoach partner program</h2>
           <p>Recommend KidoCoach to parents and earn commission on their web subscriptions.</p>
-          <Link to="/partners">Become a partner</Link>
-        </section>
+          <ButtonLink to="/partners" variant="secondary">Become a partner</ButtonLink>
+        </Card>
       );
   }
 
@@ -250,15 +262,23 @@ export default function PartnerPanel({ uid, join, defaultName = '', defaultEmail
 
   const conversionRate = summary.clicks > 0 ? `${((summary.signups / summary.clicks) * 100).toFixed(1)}%` : '-';
   return (
-    <section className="subscription-card partner-dashboard" aria-labelledby="partner-heading">
-      <h2 id="partner-heading">Partner dashboard</h2>
-      {summary.status !== 'active' && <p role="status">Your partner code is paused; new referrals are not credited.</p>}
-      <p>Your link: <code>{summary.link}</code>{' '}
-        <button type="button" onClick={() => void copy(summary.link)}>{copied ? 'Copied' : 'Copy link'}</button>
-      </p>
-      <p>Add <code>?ref={summary.code}</code> to any kidocoach.app page, e.g. <code>https://kidocoach.app/profile?ref={summary.code}</code>.</p>
+    <Card className="partner-dashboard" aria-labelledby="partner-heading">
+      <div className="card-head">
+        <h2 id="partner-heading">Partner dashboard</h2>
+        <span className={summary.status === 'active' ? 'badge badge--success' : 'badge badge--muted'}>
+          {summary.status === 'active' ? 'Active' : 'Paused'}
+        </span>
+      </div>
+      {summary.status !== 'active' && <Notice tone="error" role="status">Your partner code is paused; new referrals are not credited.</Notice>}
+      <div className="copy-row">
+        <code aria-label="Your link">{summary.link}</code>
+        <Button size="sm" variant={copied ? 'secondary' : 'primary'} onClick={() => void copy(summary.link)}>
+          {copied ? 'Copied ✓' : 'Copy link'}
+        </Button>
+      </div>
+      <p className="fineprint">Add <code>?ref={summary.code}</code> to any kidocoach.app page, e.g. <code>https://kidocoach.app/profile?ref={summary.code}</code>.</p>
       {summary.discountCode && <p>Your coupon code: <code>{summary.discountCode}</code></p>}
-      <p>{summary.commissionRateBps / 100}% of each web payment (before tax, after discounts)
+      <p className="fineprint">{summary.commissionRateBps / 100}% of each web payment (before tax, after discounts)
         {summary.recurringMonths > 0 ? ` for ${summary.recurringMonths} months` : ' on the first payment'}.
         Commissions are held for 30 days for refunds, then approved for the next monthly payout.</p>
 
@@ -279,25 +299,25 @@ export default function PartnerPanel({ uid, join, defaultName = '', defaultEmail
       <p className="partner-stat-hint"><strong>Pending</strong>: in the 30-day refund hold.{' '}
         <strong>Approved</strong>: ready for the next monthly payout.{' '}
         <strong>Paid</strong>: already sent to you.</p>
-      {summary.earnings.length === 0 ? <p>No commissions yet.</p> : (
-        <table>
+      {summary.earnings.length === 0 ? <p className="empty-line">No commissions yet.</p> : (
+        <div className="table-wrap"><table>
           <thead><tr><th>Currency</th><th>Pending</th><th>Approved</th><th>Paid</th></tr></thead>
           <tbody>
             {summary.earnings.map((row) => (
               <tr key={row.currency}>
-                <td>{row.currency}</td>
+                <td>{row.currency.toUpperCase()}</td>
                 <td>{formatMinor(row.pending, row.currency)}</td>
                 <td>{formatMinor(row.approved, row.currency)}</td>
                 <td>{formatMinor(row.paid, row.currency)}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
 
       <h3>Recent sales</h3>
-      {summary.conversions.length === 0 ? <p>No sales yet. Share your link to get started.</p> : (
-        <table>
+      {summary.conversions.length === 0 ? <p className="empty-line">No sales yet. Share your link to get started.</p> : (
+        <div className="table-wrap"><table>
           <thead><tr><th>Date</th><th>Type</th><th>Sale</th><th>Commission</th><th>Status</th></tr></thead>
           <tbody>
             {summary.conversions.map((sale, index) => (
@@ -306,16 +326,16 @@ export default function PartnerPanel({ uid, join, defaultName = '', defaultEmail
                 <td>{sale.kind === 'first' ? 'New subscription' : 'Renewal'}</td>
                 <td>{formatMinor(sale.saleAmount, sale.currency)}</td>
                 <td>{formatMinor(sale.commission, sale.currency)}</td>
-                <td>{STATUS_LABEL[sale.status]}</td>
+                <td><span className={STATUS_BADGE[sale.status]}>{STATUS_LABEL[sale.status]}</span></td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
 
       <h3>Payouts</h3>
-      {summary.payouts.length === 0 ? <p>No payouts yet. Approved commissions are paid monthly by {METHOD_LABEL[summary.payoutMethod]} to {summary.payoutEmail}.</p> : (
-        <table>
+      {summary.payouts.length === 0 ? <p className="empty-line">No payouts yet. Approved commissions are paid monthly by {METHOD_LABEL[summary.payoutMethod]} to {summary.payoutEmail}.</p> : (
+        <div className="table-wrap"><table>
           <thead><tr><th>Date</th><th>Amount</th><th>Sales</th></tr></thead>
           <tbody>
             {summary.payouts.map((payout) => (
@@ -326,10 +346,11 @@ export default function PartnerPanel({ uid, join, defaultName = '', defaultEmail
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
 
+      <hr className="card-divider" />
       <SettingsForm key={`${summary.name}|${summary.payoutEmail}|${summary.payoutMethod}`} summary={summary} onSaved={reload} />
-    </section>
+    </Card>
   );
 }

@@ -5,7 +5,8 @@ Landing website for kidocoach.app.
 ## Features
 
 - Centered autoplay welcome avatar video (URL loaded from Firestore)
-- Top-right hamburger menu with Terms and Conditions + Privacy Policy
+- Shared header (brand, menu) and footer on every page via `components/PageShell.tsx`
+- One design system: tokens and `.btn` / `.card` / `.field` / `.notice` in `styles/global.css`, used through `components/ui.tsx` (`Button`, `ButtonLink`, `Card`, `Field`, `Notice`, `Loading`). New screens use these instead of page-specific button or form styles.
 - Bottom-right App Store and Play Store links (loaded from Firestore)
 - Static legal pages
 

@@ -11,11 +11,12 @@ import StarBank from '../components/StarBank';
 import DailyProgressCard from '../components/DailyProgressCard';
 import PageBackground from '../components/PageBackground';
 import { getNativeHeaderOptions } from '../components/ScreenHeader';
-import { getChildProfile } from '../services/profile';
+import { useFamily } from '../hooks/useFamily';
+import { parseRoutineId } from '../utils/children';
 import { ensureAuth } from '../services/firebase';
 import { useUserRoutines } from '../hooks/useRoutine';
 import { getDisplayedTotalStars } from '../services/stars';
-import { ChildProfile, DailyProgress, Routine } from '../types';
+import { DailyProgress, Routine } from '../types';
 import { colors, contentColumn, fs, ms, vs } from '../theme';
 import { completionStorageKey } from '../utils/dailyCompletion';
 import { getTodayISO } from '../utils/date';
@@ -57,9 +58,10 @@ async function computeDailyProgress(routines: Routine[]): Promise<DailyProgress>
 
 export default function RewardsScreen() {
   const pathname = usePathname();
-  const [profile, setProfile] = useState<ChildProfile | null>(null);
+  // Rewards always show the child being viewed on Home.
+  const { activeChild, activeChildId, loading } = useFamily();
   const [userId, setUserId] = useState<string>('');
-  const [loading, setLoading] = useState(true);
+  const [totalStars, setTotalStars] = useState(0);
   const [dailyProgress, setDailyProgress] = useState<DailyProgress>({
     morningCompleted: 0,
     morningTotal: 0,
@@ -69,92 +71,48 @@ export default function RewardsScreen() {
 
   useEffect(() => {
     let mounted = true;
-
-    async function initProfile() {
-      try {
-        const user = await ensureAuth();
+    ensureAuth()
+      .then((user) => {
         if (mounted) setUserId(user.uid);
-
-        const childProfile = await getChildProfile();
-        if (mounted) setProfile(childProfile);
-      } catch (err) {
-        console.warn('[Rewards] init failed:', err);
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    }
-
-    initProfile();
-
+      })
+      .catch((err) => console.warn('[Rewards] init failed:', err));
     return () => {
       mounted = false;
     };
   }, []);
 
-  useEffect(() => {
-    if (pathname !== '/rewards') return;
-
-    let mounted = true;
-    async function refreshProfile() {
-      try {
-        const latest = await getChildProfile();
-        if (mounted) setProfile(latest);
-      } catch (err) {
-        console.warn('[Rewards] refresh profile failed:', err);
-      }
-    }
-
-    refreshProfile();
-    return () => {
-      mounted = false;
-    };
-  }, [pathname]);
-
   const routinesResult = useUserRoutines(userId);
-  const routines = useMemo(() => routinesResult?.routines ?? [], [routinesResult?.routines]);
+  const routines = useMemo(
+    () => (routinesResult?.routines ?? []).filter((routine) =>
+      (routine.childId ?? parseRoutineId(routine.id).childId) === activeChildId),
+    [routinesResult?.routines, activeChildId]
+  );
 
+  const cachedStars = activeChild?.totalStarsEarned ?? 0;
   useEffect(() => {
-    if (pathname !== '/rewards' || !userId) return;
+    if (pathname !== '/rewards' || !userId || !activeChildId) return;
     let mounted = true;
+    setTotalStars(cachedStars);
 
-    async function refreshRewardsData() {
-      try {
-        const [profileResult, progressResult] = await Promise.allSettled([
-          getChildProfile(),
-          computeDailyProgress(routines),
-        ]);
-
-        if (!mounted) return;
-
-        const latestProfile =
-          profileResult.status === 'fulfilled' ? profileResult.value : null;
-        const progress =
-          progressResult.status === 'fulfilled'
-            ? progressResult.value
-            : { morningCompleted: 0, morningTotal: 0, eveningCompleted: 0, eveningTotal: 0 };
-
-        if (latestProfile) {
-          const resolvedStars = await getDisplayedTotalStars(userId, latestProfile.totalStarsEarned ?? 0);
-          if (!mounted) return;
-          setProfile({
-            ...latestProfile,
-            totalStarsEarned: resolvedStars,
-          });
-        } else {
-          setProfile(null);
-        }
-
-        setDailyProgress(progress);
-      } catch (err) {
-        console.warn('[Rewards] refresh failed:', err);
-      }
+    async function refreshRewardsData(childId: string) {
+      const [starsResult, progressResult] = await Promise.allSettled([
+        getDisplayedTotalStars(userId, cachedStars, childId),
+        computeDailyProgress(routines),
+      ]);
+      if (!mounted) return;
+      if (starsResult.status === 'fulfilled') setTotalStars(starsResult.value);
+      setDailyProgress(progressResult.status === 'fulfilled'
+        ? progressResult.value
+        : { morningCompleted: 0, morningTotal: 0, eveningCompleted: 0, eveningTotal: 0 });
     }
 
-    refreshRewardsData();
+    refreshRewardsData(activeChildId).catch((err) => console.warn('[Rewards] refresh failed:', err));
     return () => {
       mounted = false;
     };
-  }, [pathname, userId, routines]);
+  }, [pathname, userId, routines, activeChildId, cachedStars]);
+
+  const profile = activeChild;
 
   if (loading || !profile) {
     return (
@@ -166,8 +124,6 @@ export default function RewardsScreen() {
       </PageBackground>
     );
   }
-
-  const totalStars = profile.totalStarsEarned ?? 0;
 
   return (
     <PageBackground variant="clouds">

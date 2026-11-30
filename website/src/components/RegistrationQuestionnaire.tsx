@@ -10,16 +10,22 @@ import { isMorningTime } from '../../../utils/timeOfDay';
 import { saveRegistration } from '../services/registration';
 import { setAnalyticsUserProperties, trackEvent } from '../services/analytics';
 import { QUESTIONNAIRE_STEPS, questionnaireParams } from '../services/analyticsEvents';
+import { Button, Card, Field, Notice } from './ui';
 
 function Choices<T extends string>({ title, options, selected, onSelect, multi = false }: {
   title: string; options: QuestionnaireOption<T>[]; selected: T[]; onSelect: (key: T) => void; multi?: boolean;
 }) {
-  return <fieldset><legend>{title}</legend>
-    {multi && <p>Pick all that apply</p>}
-    {options.map((option) => <label className="questionnaire-choice" key={option.key}>
-      <input type={multi ? 'checkbox' : 'radio'} name={title} checked={selected.includes(option.key)}
-        onChange={() => onSelect(option.key)} />{option.label}
-    </label>)}
+  return <fieldset className="choice-group"><legend>{title}</legend>
+    {multi && <p className="field-hint">Pick all that apply</p>}
+    <div className="choice-list">
+      {options.map((option) => {
+        const checked = selected.includes(option.key);
+        return <label className={`choice${checked ? ' is-selected' : ''}`} key={option.key}>
+          <input type={multi ? 'checkbox' : 'radio'} name={title} checked={checked}
+            onChange={() => onSelect(option.key)} />{option.label}
+        </label>;
+      })}
+    </div>
   </fieldset>;
 }
 
@@ -67,16 +73,24 @@ export default function RegistrationQuestionnaire({ uid, onSaved }: {
     }
   }
 
-  return <section className="subscription-card">
+  const lastStep = QUESTIONNAIRE_STEPS.length - 1;
+  return <Card>
     <h2>Set up your child&apos;s routine</h2>
-    <p>Step {step + 1} of 7 - the same setup as the mobile app.</p>
-    <fieldset disabled={busy}>
-      {step === 0 && <>
-        <label>What&apos;s their name?<input value={childName} maxLength={30}
-          onChange={(event) => setChildName(event.target.value)} autoComplete="off" /></label>
-        <label>Date of birth<input type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></label>
-        <p>Ages 2-12</p>
-      </>}
+    <p className="step-label">Step {step + 1} of {QUESTIONNAIRE_STEPS.length} · the same setup as the mobile app</p>
+    <div className="progress" role="progressbar" aria-label="Setup progress"
+      aria-valuemin={1} aria-valuemax={QUESTIONNAIRE_STEPS.length} aria-valuenow={step + 1}>
+      <div className="progress-bar" style={{ width: `${((step + 1) / QUESTIONNAIRE_STEPS.length) * 100}%` }} />
+    </div>
+    <fieldset className="questionnaire-fields" disabled={busy}>
+      {step === 0 && <div className="form">
+        <Field label="What&apos;s their name?">
+          <input value={childName} maxLength={30}
+            onChange={(event) => setChildName(event.target.value)} autoComplete="off" />
+        </Field>
+        <Field label="Date of birth" hint="Ages 2-12">
+          <input type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
+        </Field>
+      </div>}
       {step === 1 && <Choices title="Where do mornings usually get stuck?" options={MORNING_STUCK_OPTIONS}
         multi selected={answers.stuckPoints ?? []} onSelect={(key) => setAnswers((a) => ({
           ...a, stuckPoints: toggleMulti(a.stuckPoints, key, 'everything_negotiation'),
@@ -94,21 +108,28 @@ export default function RegistrationQuestionnaire({ uid, onSaved }: {
       {step === 5 && <Choices title={`What's ${name}'s natural morning pace?`} options={SPEED_OPTIONS}
         selected={answers.morningSpeed ? [answers.morningSpeed] : []}
         onSelect={(key) => setAnswers((a) => ({ ...a, morningSpeed: key }))} />}
-      {step === 6 && <>
-        <label>Wake-up time<input type="time" list="wake-times" value={wakeTime}
-          onChange={(event) => setWakeTime(event.target.value)} /></label>
+      {step === 6 && <div className="form">
+        <Field label="Wake-up time">
+          <input type="time" list="wake-times" value={wakeTime}
+            onChange={(event) => setWakeTime(event.target.value)} />
+        </Field>
         <datalist id="wake-times">{WAKE_TIME_OPTIONS.map((time) => <option key={time} value={time} />)}</datalist>
-        <label>Bedtime<input type="time" list="bed-times" value={bedtime}
-          onChange={(event) => setBedtime(event.target.value)} /></label>
+        <Field label="Bedtime">
+          <input type="time" list="bed-times" value={bedtime}
+            onChange={(event) => setBedtime(event.target.value)} />
+        </Field>
         <datalist id="bed-times">{BEDTIME_OPTIONS.map((time) => <option key={time} value={time} />)}</datalist>
-        <p>Your setup and routines will sync when you sign in to the mobile app. Notifications and
+        <p className="field-hint">Your setup and routines will sync when you sign in to the mobile app. Notifications and
           offline media are prepared on your device, not in this browser.</p>
-      </>}
+      </div>}
     </fieldset>
-    {error && <p role="alert">{error}</p>}
-    {step > 0 && <button disabled={busy} onClick={() => setStep((value) => value - 1)}>Back</button>}
-    <button disabled={busy || !valid} onClick={() => step === 6 ? void save() : setStep((value) => value + 1)}>
-      {busy ? 'Saving setup...' : step === 6 ? "Let's go!" : 'Continue'}
-    </button>
-  </section>;
+    {error && <Notice tone="error" role="alert">{error}</Notice>}
+    <div className="btn-row questionnaire-actions">
+      {step > 0 && <Button variant="secondary" size="lg" disabled={busy} onClick={() => setStep((value) => value - 1)}>Back</Button>}
+      <Button size="lg" className="btn--grow" busy={busy} disabled={!valid}
+        onClick={() => step === lastStep ? void save() : setStep((value) => value + 1)}>
+        {busy ? 'Saving setup...' : step === lastStep ? "Let's go!" : 'Continue'}
+      </Button>
+    </div>
+  </Card>;
 }

@@ -267,3 +267,32 @@ grant affiliate access. Reports remain counts-only and reject customers without 
 
 - Never hand-edit `ios/` (CNG; it's regenerated). After an SDK upgrade, check that prebuild still emits `SceneDelegate.swift` and the scene manifest.
 - iOS 26 simulators don't reproduce the crash. Test launches on an iOS 27 simulator before each release.
+
+
+## ADR-026: Up to four children per family; the first child keeps the single-child layout (2026-11)
+
+**Decision.** One account (and one subscription) holds up to `MAX_CHILDREN = 4` children. Each child has its own profile, routines, reminders, stars and trophies. `utils/children.ts` is the only place that knows the layout; `functions/src/familyModel.ts` mirrors it on the server.
+
+- **First child (`primary`)**: unchanged paths, so older builds and the website keep working: `users/{uid}.childProfile` + the top-level `childName/age/voice/tone/avatarId` fields, `users/{uid}/routines|trophies|stats|awards`.
+- **Other children (`c` + 8 chars)**: profile in the map `users/{uid}.children.{childId}`; data under `users/{uid}/children/{childId}/routines|trophies|stats|awards`. Older builds never read these, so they just don't show the extra children.
+- **Routine ids** are app-wide unique: `morning` / `evening` for the first child, `{childId}_{segment}` for the others (`routineIdFor`, `parseRoutineId`). Reminders, completion keys, warm-up state and star awards all key on the routine id, so they are per child without further changes.
+- **On the device**: `child_profiles_v2` in AsyncStorage holds `{ userId, activeChildId, children[], unsynced[] }` (`child_profile_v1` is migrated on first read). `getChildProfile()` returns the child being viewed; Home, Rewards, Settings and the Activity Manager follow it (`hooks/useFamily.ts`). Home remounts per child, so no progress or player state leaks between siblings. The child being viewed is switched only in Settings → Children (behind the parental gate); Home shows the name but has no switcher. A reminder tap switches to its child.
+- **Adding** runs the questionnaire with `?child=new` (Settings → Children). Names must be unique in a family (merged videos and greetings are keyed by name). A new child takes the `primary` slot when it is free.
+- **Removing** is the `removeChild` callable: data first, then the profile field, so a failed call is safe to retry and a reused slot never inherits leftovers. It refuses the last child. "Reset questionnaire" is the `resetFamily` callable (stars are not client-writable).
+- **Stars**: `awardRoutineStepStar` takes an optional `childId` (absent = first child) and refuses children that are no longer in the family.
+- **Two devices** (linked accounts): `syncSignedInFamily()` runs on boot (5 s budget) and on foreground. The cloud decides who is in the family; a device copy wins only while it is `unsynced` (`planChildSync`). An empty cloud never wipes a device. Guests have one device and don't sync.
+- **Media**: only the child on screen blocks the launch; all children's routines are prefetched. Routine prefetch jobs are keyed per child, because siblings sharing an activity each need their own greeting and merged video.
+- **Deploy order**: Firestore rules and functions before an app build that can add children (an older `awardRoutineStepStar` would credit every star to the first child).
+- No new child data fields (ADR-024); only more children. Tests: `tests/children.test.cjs`.
+
+## ADR-027: One account and one subscription on iPhone, iPad and Android (2026-11)
+
+**Decision.** A parent signs in with the same account on every device and gets the same family and the same paid access. Email/password, Google and Apple are offered on **both** platforms. Nothing about the subscription is tied to a store account: RevenueCat's App User ID is the Firebase UID (ADR-010/018), and the single entitlement has products from every store attached.
+
+- **Buying** still happens in the device's own store (or on the website). To use it on the other platform the parent links an account on the first device (Profile), then signs in on the second. The paywall says so and links to sign-in; Restore Purchases only covers the same store.
+- **Google**: `@react-native-google-signin`. iOS needs `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (OAuth client of the Firebase iOS app `com.kidocoach.app`); Android needs the SHA-1 of every signing key (debug, upload, Play App Signing) on the Firebase Android app.
+- **Apple on iOS**: native sheet (`expo-apple-authentication`), audience = bundle ID.
+- **Apple on Android**: Apple's web flow against the Services ID (`EXPO_PUBLIC_APPLE_SERVICE_ID`, `com.kidocoach.web`) in a browser tab (`expo-web-browser`). Apple posts the result to `https://kidocoach.app/auth/apple/callback` (Hosting rewrite → `appleSignInCallback`), which redirects to `intent://apple-auth…;package=com.kidocoach.app` so only our app receives it. The app checks `state`, and the ID token is bound to a nonce only the app knows, so an intercepted or forged response can't sign anyone in. Firebase accepts both audiences, and Apple gives the same user id to the app and the Services ID, so both platforms reach the same Firebase account. `app/+native-intent.ts` keeps expo-router from treating the callback as a screen.
+- **Revocation** (store rule for account deletion): Apple only accepts a code or token from the client it was issued to, so `registerAppleAuthorization` takes `client: 'service'` for Android and `apple_tokens/{uid}.client` records which client secret to revoke with.
+- **Setup outside the repo**: the return URL and domain must be registered on the Services ID at Apple; the functions and Hosting must be deployed. Without `EXPO_PUBLIC_APPLE_SERVICE_ID` (or in a build without `expo-web-browser`) Apple is simply not offered on Android.
+

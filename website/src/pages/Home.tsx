@@ -2,11 +2,12 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useVisibility } from '../hooks/useVisibility';
 import { useWelcomeVideo } from '../hooks/useWelcomeVideo';
-import { usePartnerMenuLink } from '../hooks/usePartnerMenuLink';
-import { openPrivacyChoices, trackEvent } from '../services/analytics';
+import { trackEvent } from '../services/analytics';
 import { submitEarlyAccessLead } from '../services/earlyAccess';
 import { DEFAULT_WELCOME_VIDEO_URL, SiteConfig, SampleClipConfig } from '../services/siteConfig';
 import InteractiveRoutinePreview, { SampleClipSwitcher } from '../components/InteractiveRoutinePreview';
+import PageShell from '../components/PageShell';
+import { Button, ButtonLink, Notice } from '../components/ui';
 import '../styles/home.css';
 
 const FALLBACK: SiteConfig = {
@@ -29,8 +30,6 @@ const SAMPLE_TRANSCRIPTS = [
 export default function HomePage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const heroStageRef = useRef<HTMLElement | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const partnerMenuLink = usePartnerMenuLink();
   const [isSignupOpen, setIsSignupOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [submitState, setSubmitState] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
@@ -214,45 +213,7 @@ export default function HomePage() {
   }
 
   return (
-    <main className="home-shell">
-      <header className="top-bar">
-        <div className="brand-lockup" aria-label="KidoCoach brand">
-          <img className="brand-mark" src="/logo.png?v=9e729603" alt="" aria-hidden="true" />
-          <span className="brand-name">KidoCoach</span>
-        </div>
-
-        <button
-          className={`burger ${menuOpen ? 'open' : ''}`}
-          type="button"
-          aria-label="Open legal links"
-          onClick={() => setMenuOpen((current) => !current)}
-        >
-          <span />
-          <span />
-          <span />
-        </button>
-
-        <nav className={`menu-sheet ${menuOpen ? 'visible' : ''}`}>
-          <Link to="/profile" onClick={() => setMenuOpen(false)}>
-            Profile
-          </Link>
-          {partnerMenuLink && (
-            <Link to="/partners" onClick={() => setMenuOpen(false)}>
-              {partnerMenuLink}
-            </Link>
-          )}
-          <Link to="/terms" onClick={() => setMenuOpen(false)}>
-            Terms and Conditions
-          </Link>
-          <Link to="/privacy" onClick={() => setMenuOpen(false)}>
-            Privacy Policy
-          </Link>
-          <button type="button" onClick={() => { setMenuOpen(false); openPrivacyChoices(); }}>
-            Privacy choices
-          </button>
-        </nav>
-      </header>
-
+    <PageShell mainClassName="home-shell">
       <section className="hero-layout">
         <div className="hero-copy">
           <p className="eyebrow">Morning Calm, Built In</p>
@@ -263,8 +224,8 @@ export default function HomePage() {
             playful routine experience.
           </p>
           <div className="hero-cta-row">
-            <Link to="/profile" className="hero-cta-primary">Get started / Profile</Link>
-            <a href="#how-it-works" className="hero-cta-secondary">How it works</a>
+            <ButtonLink to="/profile" size="lg">Get started</ButtonLink>
+            <a href="#how-it-works" className="btn btn--secondary btn--lg">How it works</a>
           </div>
         </div>
 
@@ -416,13 +377,9 @@ export default function HomePage() {
             alt="Coming soon to Google Play"
           />
         </button>
-        <button
-          className="floating-signup-button"
-          type="button"
-          onClick={() => openSignupModal('floating_button')}
-        >
+        <Button className="floating-signup-button" onClick={() => openSignupModal('floating_button')}>
           Early Access Signup
-        </button>
+        </Button>
       </div>
 
       <section className="info-sections" aria-label="About KidoCoach">
@@ -569,24 +526,6 @@ export default function HomePage() {
             </details>
           </div>
         </section>
-
-        <footer className="home-footer">
-          <div className="home-footer-brand">
-            <img className="brand-mark" src="/logo.png?v=9e729603" alt="" aria-hidden="true" />
-            <span>KidoCoach — Daily Routine App for Kids</span>
-          </div>
-          <nav className="home-footer-links" aria-label="Footer navigation">
-            <Link to="/morning-routine-for-kids">Morning Routines</Link>
-            <Link to="/bedtime-routine-for-kids">Bedtime Routines</Link>
-            <Link to="/visual-routine-schedule-for-kids">Visual Schedules</Link>
-            <Link to="/profile">Get Started / Profile</Link>
-            <Link to="/terms">Terms &amp; Conditions</Link>
-            <Link to="/privacy">Privacy Policy</Link>
-            <button type="button" className="footer-link-btn" onClick={openPrivacyChoices}>
-              Privacy Choices
-            </button>
-          </nav>
-        </footer>
       </section>
 
       {videoPosition === 'below' ? (
@@ -616,7 +555,7 @@ export default function HomePage() {
               aria-label="Close signup"
               onClick={closeSignupModal}
             >
-              Close
+              <span aria-hidden="true">✕</span>
             </button>
 
             <div className="signup-panel" aria-live="polite">
@@ -632,7 +571,7 @@ export default function HomePage() {
                 </label>
                 <input
                   id="early-access-email"
-                  className="signup-input"
+                  className="input"
                   type="email"
                   inputMode="email"
                   autoComplete="email"
@@ -648,13 +587,10 @@ export default function HomePage() {
                   disabled={submitState === 'submitting' || submitState === 'success'}
                   required
                 />
-                <button
-                  className="signup-button"
-                  type="submit"
-                  disabled={submitState === 'submitting' || submitState === 'success'}
-                >
-                  {submitState === 'submitting' ? 'Saving...' : submitState === 'success' ? 'Saved' : 'Join Early Access'}
-                </button>
+                <Button type="submit" size="lg" block busy={submitState === 'submitting'}
+                  disabled={submitState === 'success'}>
+                  {submitState === 'submitting' ? 'Saving...' : submitState === 'success' ? 'Saved ✓' : 'Join Early Access'}
+                </Button>
               </form>
 
               <p className="signup-consent">
@@ -664,12 +600,12 @@ export default function HomePage() {
               </p>
 
               {submitMessage ? (
-                <p className={`signup-message ${submitState}`}>{submitMessage}</p>
+                <Notice tone={submitState === 'error' ? 'error' : 'success'} role="status">{submitMessage}</Notice>
               ) : null}
             </div>
           </div>
         </div>
       ) : null}
-    </main>
+    </PageShell>
   );
 }

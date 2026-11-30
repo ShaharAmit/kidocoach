@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../services/firebase';
+import { setDoc, serverTimestamp } from 'firebase/firestore';
+import { childDoc } from '../services/childPaths';
+import { parseRoutineId } from '../utils/children';
 import { LocalDailyCompletion } from '../types';
 import { completionStorageKey } from '../utils/dailyCompletion';
 import { getTodayISO } from '../utils/date';
@@ -196,7 +197,7 @@ export function useLocalDailyCompletion(
       // Write one-shot trophy to Firestore when segment is fully done
       if (allDone && userId) {
         const trophyDocId = `${today}_${segment}`;
-        const trophyRef = doc(db, 'users', userId, 'trophies', trophyDocId);
+        const trophyRef = childDoc(userId, parseRoutineId(routineId).childId, 'trophies', trophyDocId);
         try {
           await setDoc(trophyRef, {
             userId,

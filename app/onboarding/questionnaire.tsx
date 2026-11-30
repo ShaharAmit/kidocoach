@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -12,7 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import PageBackground from '../../components/PageBackground';
 import { getActivityDefinition, getSelectableActivityDefinitions } from '../../constants/activities';
@@ -27,7 +27,10 @@ import {
 import { ensureAuth } from '../../services/firebase';
 import { saveRoutine, saveRoutineIfMissing } from '../../hooks/useRoutine';
 import { scheduleRoutineNotification } from '../../services/notifications';
-import { saveChildProfile, getChildProfile, saveUserProfileDoc } from '../../services/profile';
+import { saveChildProfile, getChildProfile, getChildren, saveUserProfileDoc } from '../../services/profile';
+import {
+  MAX_CHILDREN, PRIMARY_CHILD_ID, childIdOf, hasChildNamed, nextChildId, routineIdFor,
+} from '../../utils/children';
 import { getPaidStatus } from '../../services/subscription';
 import { calculateAgeFromISO, formatBirthDate, getTodayISO, isoDateYearsAgo } from '../../utils/date';
 import { colors, contentColumn, fs, ms, s, vs } from '../../theme';
@@ -69,6 +72,10 @@ function withCurrentTime(options: string[], current: string): string[] {
 const QUESTION_STEP_COUNT = 7;
 
 export default function QuestionnaireScreen() {
+  // `?child=new` adds another child (from Settings); otherwise this sets up or edits the child being viewed.
+  const addingChild = useLocalSearchParams<{ child?: string }>().child === 'new';
+  // Id given to the child being added, kept so a retry after a failed save updates it instead of adding a twin.
+  const newChildIdRef = useRef<string | null>(null);
   const grassSource = useLocalImage(GRASS);
   const [stepIndex, setStepIndex] = useState(0);
   const [showFinal, setShowFinal] = useState(false);
@@ -85,6 +92,19 @@ export default function QuestionnaireScreen() {
 
   useEffect(() => {
     let mounted = true;
+    if (addingChild) {
+      getChildren()
+        .then((children) => {
+          if (!mounted || children.length < MAX_CHILDREN) return;
+          Alert.alert('Family is full', `You can add up to ${MAX_CHILDREN} children.`, [
+            { text: 'OK', onPress: () => router.replace('/settings') },
+          ]);
+        })
+        .catch((err) => console.warn('[Questionnaire] failed to load the family:', err));
+      return () => {
+        mounted = false;
+      };
+    }
     getChildProfile()
       .then((profile) => {
         if (!profile || !mounted) return;
@@ -98,7 +118,7 @@ export default function QuestionnaireScreen() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [addingChild]);
 
   const displayName = childName.trim() || 'your child';
 
@@ -111,8 +131,10 @@ export default function QuestionnaireScreen() {
       setStepIndex((prev) => prev - 1);
       return;
     }
-    router.back();
-  }, [showFinal, stepIndex]);
+    // "Add a child" is opened from Settings, which lives in a different navigator.
+    if (addingChild) router.replace('/settings');
+    else router.back();
+  }, [showFinal, stepIndex, addingChild]);
 
   const canContinue = useMemo(() => {
     switch (stepIndex) {
@@ -135,14 +157,22 @@ export default function QuestionnaireScreen() {
     }
   }, [stepIndex, childName, age, answers, wakeTime, bedtime]);
 
-  const handleContinue = useCallback(() => {
+  const handleContinue = useCallback(async () => {
     if (!canContinue) return;
+    if (stepIndex === 0) {
+      // Two children with one name can't be told apart in the child switcher or in reminders.
+      const [children, current] = await Promise.all([getChildren(), getChildProfile()]);
+      if (hasChildNamed(children, childName, addingChild ? newChildIdRef.current ?? undefined : current ? childIdOf(current) : undefined)) {
+        Alert.alert('Name already used', `You already have a child named ${childName.trim()}. Add a nickname or initial to tell them apart.`);
+        return;
+      }
+    }
     if (stepIndex < QUESTION_STEP_COUNT - 1) {
       setStepIndex((prev) => prev + 1);
     } else {
       setShowFinal(true);
     }
-  }, [canContinue, stepIndex]);
+  }, [canContinue, stepIndex, childName, addingChild]);
 
   const saveQuestionnaire = useCallback(async () => {
     if (saving) return;
@@ -150,6 +180,18 @@ export default function QuestionnaireScreen() {
     try {
       const user = await ensureAuth();
       const userId = user.uid;
+      const family = await getChildren();
+      const existing = addingChild
+        ? (newChildIdRef.current ? await getChildProfile(newChildIdRef.current) : null)
+        : await getChildProfile();
+      if (!existing && family.length >= MAX_CHILDREN) {
+        Alert.alert('Family is full', `You can add up to ${MAX_CHILDREN} children.`);
+        setSaving(false);
+        return;
+      }
+      const childId = existing ? childIdOf(existing) : nextChildId(family.map(childIdOf));
+      if (addingChild) newChildIdRef.current = childId;
+      const childRef = childId === PRIMARY_CHILD_ID ? {} : { childId };
       const tone = toneFromMotivation(answers.motivationStyle);
       // Composition rules (tags/levels) come only from the cloud catalog, so make sure it's loaded.
       await refreshActivityCatalog();
@@ -172,6 +214,8 @@ export default function QuestionnaireScreen() {
 
       const profile: ChildProfile = {
         userId,
+        ...childRef,
+        ...(existing?.createdAt ? { createdAt: existing.createdAt } : {}),
         childName: childName.trim(),
         age,
         birthDate,
@@ -183,13 +227,15 @@ export default function QuestionnaireScreen() {
         activityStack: morningActivityStack,
         stepTimes: morningStepTimes,
         answers,
-        totalStarsEarned: 0,
+        totalStarsEarned: existing?.totalStarsEarned ?? 0,
         updatedAt: Date.now(),
+        ...(existing?.showCaptions === undefined ? {} : { showCaptions: existing.showCaptions }),
       };
 
       const morningRoutine: Routine = {
-        id: 'morning',
+        id: routineIdFor(childId, 'morning'),
         userId,
+        ...childRef,
         childName: profile.childName,
         childAge: age,
         avatarId: DEFAULT_AVATAR_ID,
@@ -200,8 +246,9 @@ export default function QuestionnaireScreen() {
         voice: DEFAULT_VOICE,
       };
       const eveningRoutine: Routine = {
-        id: 'evening',
+        id: routineIdFor(childId, 'evening'),
         userId,
+        ...childRef,
         childName: profile.childName,
         childAge: age,
         avatarId: DEFAULT_AVATAR_ID,
@@ -212,7 +259,8 @@ export default function QuestionnaireScreen() {
         voice: DEFAULT_VOICE,
       };
 
-      await saveChildProfile(profile);
+      // The new or edited child becomes the one on screen.
+      await saveChildProfile(profile, { activate: true });
       await saveUserProfileDoc(profile);
 
       const morningCreated = await saveRoutineIfMissing(morningRoutine);
@@ -237,7 +285,7 @@ export default function QuestionnaireScreen() {
       Alert.alert('Save failed', 'Could not save setup. Please try again.');
       setSaving(false);
     }
-  }, [age, birthDate, answers, childName, saving, wakeTime, bedtime]);
+  }, [age, birthDate, answers, childName, saving, wakeTime, bedtime, addingChild]);
 
   return (
     <PageBackground variant="clouds">
@@ -247,7 +295,7 @@ export default function QuestionnaireScreen() {
       >
         {/* Header */}
         <View style={styles.headerPad}>
-          <InPageHeader title="Setup Questionnaire" onBack={goBack} />
+          <InPageHeader title={addingChild ? 'Add a child' : 'Setup Questionnaire'} onBack={goBack} />
         </View>
 
           {!showFinal && (
@@ -375,7 +423,7 @@ export default function QuestionnaireScreen() {
 
               <TouchableOpacity
                 style={[styles.continueButton, !canContinue && styles.continueButtonDisabled]}
-                onPress={handleContinue}
+                onPress={() => { void handleContinue(); }}
                 disabled={!canContinue}
                 activeOpacity={0.85}
               >

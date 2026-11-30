@@ -376,7 +376,11 @@ export async function warmSegmentAssets(
 }
 
 function enqueueActivity(activityKey: ActivityKey, child: Child, priority: number, withMerge: boolean) {
-  const id = `${child.avatarId}:${activityKey}:${withMerge ? 'routine' : 'catalog'}`;
+  // Routine jobs build one child's greeting and merged video, so siblings sharing an activity
+  // each need their own job; catalog jobs only download the shared media.
+  const id = withMerge
+    ? `${child.avatarId}:${activityKey}:routine:${child.childName.trim().toLowerCase()}:${child.tone ?? ''}:${child.voice ?? ''}`
+    : `${child.avatarId}:${activityKey}:catalog`;
   queue.enqueue({
     id,
     priority,

@@ -16,10 +16,17 @@ const REVENUECAT_ANDROID_API_KEY =
   process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY ||
   'goog_REPLACE_WITH_ANDROID_KEY';
 
+// RevenueCat Test Store: simulated purchases on Android dev builds/emulators, which have no
+// Play Billing setup. Never used in release builds (RevenueCat refuses Test Store keys there).
+const REVENUECAT_TEST_STORE_API_KEY = process.env.EXPO_PUBLIC_REVENUECAT_TEST_STORE_API_KEY?.trim();
+
 let configured = false;
 let initPromise: Promise<void> | null = null;
 
 function currentApiKey(): string | null {
+  if (Platform.OS === 'android' && typeof __DEV__ !== 'undefined' && __DEV__ && REVENUECAT_TEST_STORE_API_KEY) {
+    return REVENUECAT_TEST_STORE_API_KEY;
+  }
   const key = Platform.OS === 'ios' ? REVENUECAT_IOS_API_KEY : REVENUECAT_ANDROID_API_KEY;
   return !key || key.includes('REPLACE_WITH') ? null : key;
 }

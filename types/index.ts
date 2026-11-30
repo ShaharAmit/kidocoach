@@ -78,8 +78,11 @@ export interface DailyProgress {
 }
 
 export interface Routine {
+  /** App-wide unique id: `morning` / `evening` for the primary child, `{childId}_{segment}` otherwise. */
   id: string;
   userId: string;
+  /** Owner of the routine. Absent = the primary child (see utils/children.ts). */
+  childId?: string;
   childName: string;
   childAge?: number;
   avatarId: string;
@@ -97,6 +100,10 @@ export interface Routine {
 
 export interface ChildProfile {
   userId: string;
+  /** Absent = the primary child, which keeps the single-child data layout (ADR-026). */
+  childId?: string;
+  /** When the child was added; orders the family. Absent on profiles saved before multi-child. */
+  createdAt?: number;
   childName: string;
   age: number;
   /** ISO `YYYY-MM-DD` date of birth. `age` is derived from this and kept in sync at save time. */

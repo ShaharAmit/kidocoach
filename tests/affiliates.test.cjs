@@ -644,8 +644,9 @@ test('website menu asks the server once per signed-in account and hides the link
 
 test('website shows partner entry points only when the server or the switch allows it', () => {
   const read = (file) => fs.readFileSync(path.join(root, 'website/src', file), 'utf8');
-  const home = read('pages/Home.tsx');
-  assert.match(home, /\{partnerMenuLink && \(\s*<Link to="\/partners"[^\n]*\n\s*\{partnerMenuLink\}/, 'home menu link is gated');
+  const header = read('components/SiteHeader.tsx');
+  assert.match(header, /\{partnerMenuLink && \(\s*<Link to="\/partners"[^\n]*\n\s*\{partnerMenuLink\}/, 'site menu link is gated');
+  assert.doesNotMatch(read('components/SiteFooter.tsx') + read('components/PageShell.tsx'), /partner/i, 'shared frame names nothing');
   const menu = read('hooks/usePartnerMenuLink.ts');
   assert.match(menu, /if \(access === 'partner'\) return 'Partner dashboard';/);
   assert.match(menu, /if \(programOpen \|\| access === 'join' \|\| access === 'verify_email'\) return 'Become a partner';\s*return null;/);
@@ -654,7 +655,7 @@ test('website shows partner entry points only when the server or the switch allo
   assert.doesNotMatch(profile, /become a partner|to="\/partners"/i, 'profile has no unconditional partner link');
   const partners = read('pages/Partners.tsx');
   assert.match(partners, /if \(signedIn && access === 'hidden'\) return <Navigate to="\/profile" replace \/>;/);
-  const closedSignedOut = partners.slice(partners.indexOf('if (!signedIn && !programOpen)'), partners.indexOf('return (\n    <main', partners.indexOf('if (!signedIn && !programOpen)') + 40));
+  const closedSignedOut = partners.slice(partners.indexOf('if (!signedIn && !programOpen)'), partners.indexOf('return (\n    <PageShell', partners.indexOf('if (!signedIn && !programOpen)') + 40));
   assert.match(closedSignedOut, /<SignInCard title="Sign in to continue" \/>/);
   assert.doesNotMatch(closedSignedOut, /partner|commission|Pitch/i, 'signed-out page names nothing while closed');
   const panel = read('components/PartnerPanel.tsx');

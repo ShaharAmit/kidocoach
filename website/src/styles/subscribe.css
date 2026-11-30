@@ -1,76 +1,57 @@
-.subscription-shell {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 36px 20px 64px;
-  line-height: 1.6;
-}
-
-.subscription-shell h1,
-.subscription-shell h2 {
-  font-family: 'Baloo 2', sans-serif;
-  line-height: 1.2;
-}
-
-.subscription-card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  padding: 24px;
-  margin: 24px 0;
-}
-
-.subscription-card form,
-.subscription-card label {
-  display: grid;
-  gap: 8px;
-}
-
-.subscription-card input,
-.subscription-card select,
-.subscription-card button {
-  font: inherit;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  padding: 12px;
-  margin-bottom: 12px;
-  width: 100%;
-}
-
-.subscription-card button {
-  background: var(--ink-1);
-  color: white;
-  cursor: pointer;
-}
-
-.subscription-card button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.subscription-card .provider-sign-in {
+/* Account area: sign-in, child setup, plans and the partner dashboard. Shared pieces live in global.css. */
+.account-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-height: 44px;
-  font-weight: 500;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+  padding: 10px 12px 10px 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(248, 253, 254, 0.85);
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.card-head h2 {
+  margin: 0;
+}
+
+/* ── Sign-in ───────────────────────────────────────────────── */
+.provider-buttons {
+  display: grid;
+  gap: 10px;
 }
 
 .provider-sign-in svg {
   flex-shrink: 0;
 }
 
-.subscription-card .provider-sign-in--google {
+.provider-sign-in--google {
   background: #fff;
   color: #1f1f1f;
   border-color: #747775;
   font-family: Arial, sans-serif;
+  font-weight: 500;
 }
 
-.subscription-card .provider-sign-in--apple {
+.provider-sign-in--apple {
   background: #000;
   color: #fff;
   border-color: #000;
+  font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 500;
 }
 
 .provider-sign-in:focus-visible {
@@ -78,98 +59,135 @@
   outline-offset: 3px;
 }
 
-.subscription-card fieldset {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  margin: 12px 0;
-  padding: 16px;
-}
-
-.subscription-card .questionnaire-choice {
+.or-divider {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 12px 0;
+  margin: 18px 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
 
-.subscription-card .questionnaire-choice input {
-  width: auto;
-  margin: 0;
+.or-divider::before,
+.or-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
 }
 
-.subscription-card .checkbox-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.subscription-card .checkbox-row input {
-  width: auto;
-  margin: 0;
-}
-
-.partner-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 12px;
-  margin: 16px 0;
-}
-
-.partner-stats div {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 12px;
-}
-
-.partner-stats dt {
-  font-size: 0.85rem;
-  opacity: 0.75;
-}
-
-.partner-stats dd {
-  margin: 0;
-  font-size: 1.4rem;
+.sign-in-links {
+  margin-top: 14px;
+  font-size: 15px;
   font-weight: 700;
 }
 
-.partner-stat-hint {
-  margin: 4px 0 0;
-  font-size: 0.78rem;
-  opacity: 0.7;
+/* ── Child setup ───────────────────────────────────────────── */
+.progress {
+  height: 8px;
+  margin: 6px 0 20px;
+  border-radius: 999px;
+  background: rgba(31, 96, 117, 0.14);
+  overflow: hidden;
 }
 
-.partner-dashboard table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-bottom: 16px;
-  font-size: 0.95rem;
+.progress-bar {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-gradient);
+  transition: width 0.25s ease;
 }
 
-.partner-dashboard th,
-.partner-dashboard td {
-  text-align: left;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--line);
+.step-label {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 800;
 }
 
-.subscription-card .field-help {
-  margin: -4px 0 12px;
-  font-size: 0.9rem;
-  opacity: 0.8;
+.choice-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
 }
 
-.plan-picker {
-  margin-top: 24px;
+.choice-group legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.25;
 }
 
+.choice-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  font-weight: 700;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.choice:hover {
+  border-color: var(--line-strong);
+}
+
+.choice.is-selected {
+  border-color: var(--brand-2);
+  background: #f1fafc;
+  box-shadow: 0 6px 18px rgba(18, 100, 128, 0.14);
+}
+
+.choice:focus-within {
+  outline: 3px solid rgba(18, 100, 128, 0.35);
+  outline-offset: 2px;
+}
+
+.choice input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--brand-2);
+}
+
+.questionnaire-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.questionnaire-actions {
+  margin-top: 20px;
+}
+
+/* ── Plans and checkout ────────────────────────────────────── */
 .plan-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
-  margin: 12px 0 16px;
+  margin: 16px 0;
 }
 
-.subscription-card .plan-card {
+.plan-card {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -184,7 +202,7 @@
 }
 
 .plan-card.is-selected {
-  border-color: #126480;
+  border-color: var(--brand-2);
   box-shadow: 0 6px 18px rgba(18, 100, 128, 0.18);
 }
 
@@ -193,7 +211,7 @@
   outline-offset: 2px;
 }
 
-.subscription-card .plan-card input {
+.plan-card input {
   position: absolute;
   opacity: 0;
   width: 1px;
@@ -206,7 +224,7 @@
   position: absolute;
   top: -11px;
   right: 12px;
-  background: linear-gradient(135deg, #268ead, #126480);
+  background: var(--brand-gradient);
   color: #fff;
   font-size: 12px;
   font-weight: 800;
@@ -219,7 +237,7 @@
 }
 
 .plan-price {
-  font-family: 'Baloo 2', sans-serif;
+  font-family: var(--font-display);
   font-size: 22px;
   font-weight: 800;
   line-height: 1.2;
@@ -233,40 +251,19 @@
 .plan-perk {
   font-size: 13px;
   font-weight: 700;
-  color: #126480;
+  color: var(--brand-2);
 }
 
-.coupon-field {
-  margin-bottom: 4px;
-}
-
-.subscription-card .link-button,
-.subscription-card .secondary-button {
-  background: transparent;
-  color: var(--ink-1);
-}
-
-.subscription-card .link-button {
-  border: 0;
-  width: auto;
-  padding: 0;
-  margin: 0 0 12px;
-  text-decoration: underline;
+.coupon-row {
+  margin-bottom: 14px;
   font-size: 14px;
-}
-
-.subscription-card .checkout-cta {
-  background: linear-gradient(135deg, #268ead, #126480);
-  border: 0;
-  font-weight: 800;
-  font-size: 17px;
-  min-height: 52px;
-  margin-bottom: 8px;
+  font-weight: 700;
 }
 
 .checkout-fineprint {
-  margin: 0 0 12px;
+  margin: 10px 0 14px;
   font-size: 13px;
+  line-height: 1.5;
   color: var(--ink-2);
 }
 
@@ -298,7 +295,7 @@
 }
 
 .checkout-faq {
-  margin: 12px 0 20px;
+  margin: 12px 0 0;
   font-size: 14px;
 }
 
@@ -312,7 +309,129 @@
   color: var(--ink-2);
 }
 
-.secondary-actions {
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
+/* ── Partner program ───────────────────────────────────────── */
+.pitch-list {
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.pitch-list li {
+  position: relative;
+  padding-left: 30px;
+}
+
+.pitch-list li::before {
+  content: '✓';
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--brand-gradient);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+}
+
+.copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.copy-row code {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.partner-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.partner-stats div {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 14px;
+  background: #fff;
+}
+
+.partner-stats dt {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+
+.partner-stats dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.partner-stat-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.table-wrap {
+  margin: 8px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  overflow-x: auto;
+}
+
+.table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table-wrap th,
+.table-wrap td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.table-wrap th {
+  background: rgba(204, 239, 246, 0.5);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.table-wrap tr:last-child td {
+  border-bottom: 0;
+}
+
+.empty-line {
+  margin: 8px 0 16px;
+  color: var(--ink-2);
+  font-weight: 700;
 }

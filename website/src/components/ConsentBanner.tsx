@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { setAnalyticsConsent, subscribeConsent } from '../services/analytics';
+import { Button } from './ui';
 
 /**
  * Opt-in consent for analytics and remembering the partner link (GDPR/ePrivacy, UK, Quebec Law 25).
@@ -22,8 +23,8 @@ export default function ConsentBanner() {
         <Link to="/privacy#analytics">Learn more</Link>
       </p>
       <div className="consent-actions">
-        <button type="button" onClick={() => setAnalyticsConsent('denied')}>Reject</button>
-        <button type="button" onClick={() => setAnalyticsConsent('granted')}>Accept</button>
+        <Button onClick={() => setAnalyticsConsent('denied')}>Reject</Button>
+        <Button onClick={() => setAnalyticsConsent('granted')}>Accept</Button>
       </div>
     </section>
   );

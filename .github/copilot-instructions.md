@@ -99,6 +99,7 @@ Post-setup core flow:
 - A "Preparing media…" badge appears while `assetCacheService` is in `warming-assets` stage (only while the segment on screen is being warmed, e.g. after a morning → evening flip; background catalog prefetch never shows it).
 - Every routine change re-plans background prefetch (`scheduleBackgroundPrefetch`).
 - Header hamburger menu opens an animated popover with links to Settings, Questionnaire, and Add Routine.
+- With more than one child, Home shows the name of the child being viewed (`useFamily`); routines, progress, stars and the player all follow it. The child is switched only in Settings → Children (ADR-026).
 
 ### Routine Execution (`app/routine/[id].tsx`)
 1. `useRoutine(id, userId)` subscribes to the Firestore `users/{userId}/routines/{id}` document.
@@ -121,6 +122,7 @@ Post-setup core flow:
 - "Clear All Cached Assets" calls `clearAllLocalCachedAssets()` (deletes all local video/audio + welcome dir).
 - "Reset App" calls `clearChildProfile()` + `clearDebugHomeAccess()` then navigates to `/onboarding/welcome`.
 - Subscribes to `subscribeAssetCacheStatus()` to show live progress label.
+- "Children" card: lists up to 4 children, switches the one being viewed, adds one (`/onboarding/questionnaire?child=new`, online only) and removes one (`removeChild`, online only, never the last).
 - "Parent lock" re-verifies with the current method (`requestParentalGate(...)`), then opens `ParentLockSetup` in a modal.
 
 ### Add Routine (`app/parent/create.tsx`)
@@ -160,7 +162,7 @@ Post-setup core flow:
 
 ### `hooks/`
 
-**`useRoutine.ts`** — Two Firestore real-time hooks: `useRoutine(routineId, userId)` (single doc `onSnapshot`) and `useUserRoutines(userId)` (collection `users/{userId}/routines` with `onSnapshot`). Also exports `saveRoutine(routine)` which upserts to `users/{userId}/routines/{id}` using `setDoc`. Handles Firestore `[{ activities: string[] }]` ↔ `ActivityStep[]` serialization with backward compatibility for legacy flat `string[]` shapes.
+**`useRoutine.ts`** — Firestore real-time hooks: `useRoutine(routineId, userId)` (one routine) and `useUserRoutines(userId)` (the routines of every child; each carries `childId`, absent for the first child). `saveRoutine(routine)` upserts `morning` / `evening` under the routine's child (`services/childPaths.ts`), one document per step in `activities`. Parsing shared with `services/homeBootstrap.ts` lives in `utils/routineDocs.ts`.
 
 ### `services/`
 
@@ -186,7 +188,7 @@ Post-setup core flow:
 
 **`notifications.ts`** — `requestNotificationPermissions()` requests OS permission and sets up an Android channel. `scheduleRoutineNotification(routine)` schedules a daily repeating `CALENDAR` trigger at the first step's time; cancels any previous notification for the same routine. Notification `data` payload includes `routineId` and a `kidocoach://` deep-link URL.
 
-**`profile.ts`** — `ChildProfile` CRUD over AsyncStorage (`child_profile_v1`). `saveChildProfile()` normalizes `activityStack` and `stepTimes` before writing. `getChildProfile()` fully validates every field on read (clears and returns `null` on any invalid value). `hasCompletedOnboarding()` is a convenience wrapper.
+**`profile.ts`** — The family on this device: up to 4 `ChildProfile`s in AsyncStorage (`child_profiles_v2`: `{ userId, activeChildId, children, unsynced }`; `child_profile_v1` is migrated). `getChildProfile()` returns the child being viewed, `getChildren()` all of them, `setActiveChildId()` switches, `subscribeFamily()` notifies (`hooks/useFamily.ts`). `saveChildProfile()` validates and upserts one child; `saveUserProfileDoc()` backs it up (first child → `childProfile` + top-level fields, others → `children.{childId}`); `recoverFamily()` / `syncChildrenWithCloud()` load or reconcile the cloud copy. Profiles of another Firebase user are never returned. See ADR-026.
 
 **`subscription.ts`** — Paywall stub. `getPaidStatus()` always returns `false`; `setPaidStatus()` writes to AsyncStorage. Replace the `getPaidStatus` body when integrating RevenueCat or StoreKit.
 
@@ -221,6 +223,7 @@ Post-setup core flow:
 | `users/{userId}/trophies` | `{YYYY-MM-DD}_{segment}` | Daily segment completion trophies (`morning` / `evening`) |
 | `users/{userId}/stats` | `main` | Star totals for rewards UI (`totalStars`, timestamps) |
 | `users/{userId}/awards` | `{date}_{routineId}_{segment}[_stepIndex]` | Idempotent star-award events |
+| `users/{userId}/children/{childId}/…` | same as above | `routines`, `trophies`, `stats`, `awards` of every child after the first (ADR-026); profiles are in `users/{userId}.children.{childId}` |
 | `audio_cache` | `{name}_{activityKey}_{avatarId}_{tone}_{voice}` | TTS asset registry; `status` field gates downloads |
 | `early_access` | SHA-256 hash of email | Website lead capture; deduped by hash |
 | `billing_customers` | `{uid}` | Firebase UID → Paddle customer (server-only, ADR-018) |

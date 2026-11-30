@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { updateEmailPreference, type EmailPreferenceAction, type EmailPreferenceStatus } from '../services/earlyAccess';
+import PageShell from '../components/PageShell';
+import { Button, Notice } from '../components/ui';
 import '../styles/legal.css';
 
 const COPY: Record<EmailPreferenceAction, { title: string; body: string; button: string }> = {
@@ -56,21 +58,23 @@ export default function EmailPreferencesPage() {
 
   const copy = COPY[action];
   return (
-    <main className="legal-shell">
-      <article className="legal-card">
-        <Link to="/" className="back-link">Back to Home</Link>
+    <PageShell>
+      <article className="card legal-card">
         <h1>{copy.title}</h1>
-        {status ? <p role="status">{RESULT[status]}</p> : (
+        {status ? (
+          <Notice tone={status === 'invalid' ? 'error' : 'success'} role="status">{RESULT[status]}</Notice>
+        ) : (
           <>
-            <p>{copy.body}</p>
-            <p><button type="button" className="privacy-choices" disabled={busy || !id || !token} onClick={submit}>
+            <p className="email-pref-body">{copy.body}</p>
+            {(!id || !token) && <Notice tone="error" role="alert">{RESULT.invalid}</Notice>}
+            <Button size="lg" busy={busy} disabled={!id || !token} onClick={submit}>
               {busy ? 'Saving...' : copy.button}
-            </button></p>
-            {error && <p role="alert">{error}</p>}
-            <p className="meta">See our <Link to="/privacy">Privacy Policy</Link>.</p>
+            </Button>
+            {error && <Notice tone="error" role="alert">{error}</Notice>}
+            <p className="fineprint">See our <Link to="/privacy">Privacy Policy</Link>.</p>
           </>
         )}
       </article>
-    </main>
+    </PageShell>
   );
 }

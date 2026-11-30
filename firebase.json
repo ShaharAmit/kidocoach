@@ -91,6 +91,13 @@
       ],
       "rewrites": [
         {
+          "source": "/auth/apple/callback",
+          "function": {
+            "functionId": "appleSignInCallback",
+            "region": "us-central1"
+          }
+        },
+        {
           "source": "**",
           "destination": "/index.html"
         }

@@ -13,11 +13,11 @@ import { loadChildProfile } from '../services/registration';
 import RegistrationQuestionnaire from '../components/RegistrationQuestionnaire';
 import SignInCard from '../components/SignInCard';
 import PartnerPanel from '../components/PartnerPanel';
+import PageShell from '../components/PageShell';
+import { AccountBar, Button, Card, Field, Loading, Notice, PageHead, type NoticeTone } from '../components/ui';
 import { claimSavedReferral, readReferral } from '../services/referral';
 import { getAuthErrorMessage } from '../services/accountAuth';
-import {
-  identifyUser, openPrivacyChoices, setAnalyticsUserProperties, trackEvent,
-} from '../services/analytics';
+import { identifyUser, setAnalyticsUserProperties, trackEvent } from '../services/analytics';
 import type { ChildProfile } from '../../../types';
 import '../styles/subscribe.css';
 
@@ -36,7 +36,7 @@ export default function ProfilePage() {
   const [plans, setPlans] = useState<WebPlan[]>([]);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<{ text: string; tone: NoticeTone } | null>(null);
   const refreshVersion = useRef(0);
   const actionInFlight = useRef(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -65,7 +65,7 @@ export default function ProfilePage() {
     try {
       setDiscount(parseCampaign(location.search)?.discountCode ?? readCampaign()?.discountCode ?? '');
     } catch (error) {
-      setMessage(messageFor(error));
+      setMessage({ text: messageFor(error), tone: 'error' });
     }
   }, [location.search]);
 
@@ -76,7 +76,7 @@ export default function ProfilePage() {
     setProfile(null);
     setProfileLoaded(false);
     setAccountError('');
-    setMessage('');
+    setMessage(null);
     setUser(next);
     setAuthReady(true);
     identifyUser(next && !next.isAnonymous ? next.uid : null);
@@ -104,7 +104,7 @@ export default function ProfilePage() {
         subscription_store: billing.access.store ?? 'none',
       });
     } catch (error) {
-      if (version === refreshVersion.current) setMessage(messageFor(error));
+      if (version === refreshVersion.current) setMessage({ text: messageFor(error), tone: 'error' });
     } finally {
       if (version === refreshVersion.current) setLoading(false);
     }
@@ -129,12 +129,12 @@ export default function ProfilePage() {
     if (actionInFlight.current) return;
     actionInFlight.current = true;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     try {
       await operation();
     } catch (error) {
       console.warn('[WebBilling] Operation failed:', error);
-      setMessage(messageFor(error));
+      setMessage({ text: messageFor(error), tone: 'error' });
     } finally {
       actionInFlight.current = false;
       setBusy(false);
@@ -158,7 +158,7 @@ export default function ProfilePage() {
     const paidTransaction = await startCheckout(uid, plan.priceId, discount);
     if (!paidTransaction) {
       trackEvent('checkout_closed', { currency: checkout.currency, value: checkout.value, coupon: checkout.coupon });
-      setMessage('Checkout closed. You have not been charged.');
+      setMessage({ text: 'Checkout closed. You have not been charged.', tone: 'info' });
       return;
     }
     trackEvent('purchase', { ...checkout, transaction_id: paidTransaction });
@@ -167,9 +167,12 @@ export default function ProfilePage() {
     if (auth.currentUser?.uid !== uid) return;
     setAccess(synced);
     const receipt = ' Paddle has emailed your receipt; the charge shows as PADDLE.NET* KIDOCOACH.';
-    setMessage(synced.active
-      ? `Your subscription is active. Sign in to the mobile app with this same parent account.${receipt}`
-      : `Payment received. Access can take a minute to appear; use Refresh subscription status.${receipt}`);
+    setMessage({
+      tone: 'success',
+      text: synced.active
+        ? `Your subscription is active. Sign in to the mobile app with this same parent account.${receipt}`
+        : `Payment received. Access can take a minute to appear; use Refresh subscription status.${receipt}`,
+    });
   }
 
   async function manage() {
@@ -191,120 +194,142 @@ export default function ProfilePage() {
   // Default to the best-value plan; keep the parent's pick while it still exists.
   const selectedPlan = plans.find((plan) => plan.priceId === selectedPriceId)
     ?? plans.find((plan) => plan.priceId === bestValueId) ?? plans[0] ?? null;
+  const signedIn = Boolean(user && !user.isAnonymous);
+  const notice = message && (
+    <Notice tone={message.tone} role={message.tone === 'error' ? 'alert' : 'status'} aria-live="polite">
+      {message.text}
+    </Notice>
+  );
   return (
-    <main className="subscription-shell">
-      <Link to="/">KidoCoach home</Link>
-      <h1>Your profile</h1>
-      <p>Sign in to manage your family account and subscription.</p>
-      <p>Parents: use the <strong>same account</strong> on every device.
-        If you already use the app as a guest, link your account in the app&apos;s Profile first.</p>
-      {!authReady ? <p>Loading your account...</p> : !user || user.isAnonymous ? (
-        <SignInCard />
+    <PageShell>
+      <PageHead title="Your profile" lead={signedIn
+        ? 'Manage your family account and subscription.'
+        : 'Sign in to manage your family account and subscription.'} />
+      {!authReady ? <Loading label="Loading your account..." /> : !signedIn || !user ? (
+        <>
+          <SignInCard />
+          <Notice>Parents: use the <strong>same account</strong> on every device.
+            If you already use the app as a guest, link your account in the app&apos;s Profile first.</Notice>
+        </>
       ) : (
         <>
-        <PartnerPanel uid={user.uid} defaultEmail={user.email ?? ''} />
-        <section className="subscription-card">
-          <p>Signed in as {user.email ?? 'parent'}</p>
-          {accountError ? <>
-            <p role="alert">{accountError}</p>
-            <button onClick={() => { setAccountError(''); setAccountRevision((value) => value + 1); }}>Retry profile</button>
-          </> : !profileLoaded ? <p>Loading your profile...</p> : <>
-          {!profile && <RegistrationQuestionnaire
-            key={user.uid} uid={user.uid} onSaved={(saved) => {
-              if (auth.currentUser?.uid === user.uid) setProfile(saved);
-            }} />}
-          {profile && <>
-          <h2>{profile.childName}&apos;s profile</h2>
-          <p>Age {profile.age} · Wake-up {profile.scheduledTime} · Bedtime {profile.bedtime ?? 'not set'}</p>
-          <p>Your questionnaire and routines sync to the mobile app with this same account.</p>
-          {loading ? <p>Checking subscription...</p> : active ? (
-            <>
-              <h2>Your subscription is active</h2>
-              <p>Access is shared across web, Apple, and Android with this account. Routines play in the mobile app.</p>
-              {access.store === 'paddle' ? (<>
-                <button disabled={busy} onClick={() => void run(manage)}>Manage or cancel subscription</button>
-                <p className="checkout-fineprint">Update your card, download invoices or cancel in Paddle&apos;s secure
-                  portal. If you cancel, you keep access until the end of the period you paid for.</p>
-              </>) : <>
-                <p>This subscription was bought through {storeLabel(access.store)}; manage or cancel it there.</p>
-                {access.managementUrl && <a href={access.managementUrl} target="_blank" rel="noopener noreferrer">
-                  Manage subscription
-                </a>}
-              </>}
-            </>
+          <AccountBar email={user.email ?? 'parent'} busy={busy} onSignOut={() => void run(() => signOut(auth))} />
+          {accountError ? (
+            <Card>
+              <Notice tone="error" role="alert">{accountError}</Notice>
+              <Button onClick={() => { setAccountError(''); setAccountRevision((value) => value + 1); }}>Retry profile</Button>
+            </Card>
+          ) : !profileLoaded ? <Card><Loading label="Loading your profile..." /></Card> : !profile ? (
+            <RegistrationQuestionnaire
+              key={user.uid} uid={user.uid} onSaved={(saved) => {
+                if (auth.currentUser?.uid === user.uid) setProfile(saved);
+              }} />
           ) : (
-            <section className="plan-picker" aria-labelledby="plan-heading">
-              <h2 id="plan-heading">Choose your plan</h2>
-              {access && plans.length > 0 && (
-                <div className="plan-cards" role="radiogroup" aria-label="Subscription plans">
-                  {plans.map((plan) => {
-                    const selected = plan.priceId === selectedPlan?.priceId;
-                    const saving = savings.get(plan.priceId);
-                    const monthly = plan.intervalCount === 1 && plan.interval === 'month' ? null : formatMonthlyPrice(plan);
-                    return (
-                      <label key={plan.priceId} className={`plan-card${selected ? ' is-selected' : ''}`}>
-                        <input type="radio" name="plan" value={plan.priceId} checked={selected}
-                          disabled={busy} onChange={() => setSelectedPriceId(plan.priceId)} />
-                        {plan.priceId === bestValueId && <span className="plan-badge">Best value</span>}
-                        <span className="plan-title">{planPeriodLabel(plan)}</span>
-                        <span className="plan-price">{formatPlanPrice(plan)}</span>
-                        {monthly && <span className="plan-sub">{monthly}</span>}
-                        {plan.trialDays ? <span className="plan-perk">{plan.trialDays}-day free trial</span> : null}
-                        {saving ? <span className="plan-perk">Save {saving}%</span> : null}
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-              {access && plans.length === 0 && <p>No plans are available right now.</p>}
-              {selectedPlan && <>
-                {showCoupon || discount ? (
-                  <label className="coupon-field">Coupon code<input value={discount} maxLength={32} autoComplete="off"
-                    onChange={(e) => setDiscount(e.target.value)} disabled={busy} /></label>
+            <>
+              <Card aria-labelledby="child-heading">
+                <h2 id="child-heading">{profile.childName}&apos;s profile</h2>
+                <ul className="chip-row">
+                  <li>Age {profile.age}</li>
+                  <li>Wake-up {profile.scheduledTime}</li>
+                  <li>Bedtime {profile.bedtime ?? 'not set'}</li>
+                </ul>
+                <p className="fineprint">Your questionnaire and routines sync to the mobile app with this same account.</p>
+              </Card>
+              <Card aria-labelledby="plan-heading">
+                {loading && !access ? <Loading label="Checking subscription..." /> : active ? (
+                  <>
+                    <div className="card-head">
+                      <h2 id="plan-heading">Your subscription</h2>
+                      <span className="badge badge--success">Active</span>
+                    </div>
+                    <p>Access is shared across web, Apple, and Android with this account. Routines play in the mobile app.</p>
+                    {access.store === 'paddle' ? (<>
+                      <Button disabled={busy} onClick={() => void run(manage)}>Manage or cancel subscription</Button>
+                      <p className="checkout-fineprint">Update your card, download invoices or cancel in Paddle&apos;s secure
+                        portal. If you cancel, you keep access until the end of the period you paid for.</p>
+                    </>) : <>
+                      <p>This subscription was bought through {storeLabel(access.store)}; manage or cancel it there.</p>
+                      {access.managementUrl && <a className="btn btn--secondary" href={access.managementUrl}
+                        target="_blank" rel="noopener noreferrer">Manage subscription</a>}
+                    </>}
+                  </>
                 ) : (
-                  <button type="button" className="link-button" onClick={() => setShowCoupon(true)}>
-                    Have a coupon code?
-                  </button>
+                  <>
+                    <h2 id="plan-heading">Choose your plan</h2>
+                    {access && plans.length > 0 && (
+                      <div className="plan-cards" role="radiogroup" aria-label="Subscription plans">
+                        {plans.map((plan) => {
+                          const selected = plan.priceId === selectedPlan?.priceId;
+                          const saving = savings.get(plan.priceId);
+                          const monthly = plan.intervalCount === 1 && plan.interval === 'month' ? null : formatMonthlyPrice(plan);
+                          return (
+                            <label key={plan.priceId} className={`plan-card${selected ? ' is-selected' : ''}`}>
+                              <input type="radio" name="plan" value={plan.priceId} checked={selected}
+                                disabled={busy} onChange={() => setSelectedPriceId(plan.priceId)} />
+                              {plan.priceId === bestValueId && <span className="plan-badge">Best value</span>}
+                              <span className="plan-title">{planPeriodLabel(plan)}</span>
+                              <span className="plan-price">{formatPlanPrice(plan)}</span>
+                              {monthly && <span className="plan-sub">{monthly}</span>}
+                              {plan.trialDays ? <span className="plan-perk">{plan.trialDays}-day free trial</span> : null}
+                              {saving ? <span className="plan-perk">Save {saving}%</span> : null}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {access && plans.length === 0 && <p className="empty-line">No plans are available right now.</p>}
+                    {selectedPlan && <>
+                      <div className="coupon-row">
+                        {showCoupon || discount ? (
+                          <Field label="Coupon code">
+                            <input value={discount} maxLength={32} autoComplete="off"
+                              onChange={(e) => setDiscount(e.target.value)} disabled={busy} />
+                          </Field>
+                        ) : (
+                          <Button variant="link" onClick={() => setShowCoupon(true)}>Have a coupon code?</Button>
+                        )}
+                      </div>
+                      <Button size="lg" block busy={busy} disabled={loading}
+                        onClick={() => void run(() => purchase(selectedPlan))}>
+                        {selectedPlan.trialDays ? `Start ${selectedPlan.trialDays}-day free trial` : 'Continue to secure checkout'}
+                      </Button>
+                      <p className="checkout-fineprint">{planRenewalTerms(selectedPlan)} Taxes and the final total are shown
+                        before you pay. By subscribing you agree to our <Link to="/terms">Terms</Link> and{' '}
+                        <Link to="/privacy">Privacy Policy</Link>.</p>
+                      <div className="checkout-trust">
+                        <span><span aria-hidden="true">🔒</span> Secure checkout by <strong>Paddle</strong></span>
+                        <ul className="payment-methods" aria-label="Accepted payment methods">
+                          <li>Card</li><li>Apple Pay</li><li>PayPal</li>
+                        </ul>
+                      </div>
+                      <details className="checkout-faq">
+                        <summary>Who is Paddle?</summary>
+                        <p>Paddle is our authorized reseller and merchant of record. They process the payment and send your
+                          receipt; we never see or store your card details. The charge shows on your statement as{' '}
+                          <strong>PADDLE.NET* KIDOCOACH</strong>. Refunds follow Paddle&apos;s refund policy and your
+                          statutory rights.</p>
+                      </details>
+                    </>}
+                  </>
                 )}
-                <button className="checkout-cta" disabled={busy || loading}
-                  onClick={() => void run(() => purchase(selectedPlan))}>
-                  {selectedPlan.trialDays ? `Start ${selectedPlan.trialDays}-day free trial` : 'Continue to secure checkout'}
-                </button>
-                <p className="checkout-fineprint">{planRenewalTerms(selectedPlan)} Taxes and the final total are shown
-                  before you pay. By subscribing you agree to our <Link to="/terms">Terms</Link> and{' '}
-                  <Link to="/privacy">Privacy Policy</Link>.</p>
-                <div className="checkout-trust">
-                  <span><span aria-hidden="true">🔒</span> Secure checkout by <strong>Paddle</strong></span>
-                  <ul className="payment-methods" aria-label="Accepted payment methods">
-                    <li>Card</li><li>Apple Pay</li><li>PayPal</li>
-                  </ul>
+                {notice}
+                <hr className="card-divider" />
+                <div className="btn-row btn-row--between">
+                  <span className="field-hint">Just paid, or subscribed in the app?</span>
+                  <Button variant="secondary" size="sm" disabled={busy || loading}
+                    onClick={() => void run(() => refreshStatus(user.uid))}>
+                    Refresh subscription status
+                  </Button>
                 </div>
-                <details className="checkout-faq">
-                  <summary>Who is Paddle?</summary>
-                  <p>Paddle is our authorized reseller and merchant of record. They process the payment and send your
-                    receipt; we never see or store your card details. The charge shows on your statement as{' '}
-                    <strong>PADDLE.NET* KIDOCOACH</strong>. Refunds follow Paddle&apos;s refund policy and your
-                    statutory rights.</p>
-                </details>
-              </>}
-            </section>
+              </Card>
+            </>
           )}
-          <div className="secondary-actions">
-            <button className="secondary-button" disabled={busy || loading}
-              onClick={() => void run(() => refreshStatus(user.uid))}>
-              Refresh subscription status
-            </button>
-          </div>
-          </>}
-          </>}
-          <button className="secondary-button" disabled={busy} onClick={() => void run(() => signOut(auth))}>Sign out</button>
-        </section>
+          <PartnerPanel uid={user.uid} defaultEmail={user.email ?? ''} />
         </>
       )}
-      {message && <p role="status" aria-live="polite">{message}</p>}
-      <p>Web coupons apply to web checkout only, not App Store or Google Play purchases.
+      {!(signedIn && profile) && notice}
+      <p className="fineprint">Web coupons apply to web checkout only, not App Store or Google Play purchases.
         Already subscribed elsewhere? Sign in instead of buying again.</p>
-      <footer><Link to="/terms">Terms</Link> · <Link to="/privacy">Privacy</Link> · <button type="button" className="privacy-choices" onClick={openPrivacyChoices}>Privacy choices</button></footer>
-    </main>
+    </PageShell>
   );
 }

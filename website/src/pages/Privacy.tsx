@@ -1,15 +1,12 @@
 import { Link } from 'react-router-dom';
 import { openPrivacyChoices } from '../services/analytics';
+import PageShell from '../components/PageShell';
 import '../styles/legal.css';
 
 export default function PrivacyPage() {
   return (
-    <main className="legal-shell">
-      <article className="legal-card">
-        <Link to="/" className="back-link">
-          Back to Home
-        </Link>
-
+    <PageShell width="legal">
+      <article className="card legal-card">
         <h1>Privacy Policy</h1>
         <p className="meta">Kidocoach | Last updated: 11/27/2026</p>
 
@@ -173,6 +170,6 @@ export default function PrivacyPage() {
           </p>
         </section>
       </article>
-    </main>
+    </PageShell>
   );
 }

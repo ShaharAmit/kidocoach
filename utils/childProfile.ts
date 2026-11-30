@@ -1,4 +1,5 @@
 import { ACTIVITY_KEY_PATTERN } from './activityCatalogModel';
+import { PRIMARY_CHILD_ID, isExtraChildId } from './children';
 import {
   ActivityKey,
   ChildProfile,
@@ -69,6 +70,7 @@ export function normalizeChildProfile(value: unknown, userId?: string): ChildPro
   if (!isRecord(value)) return null;
   if (typeof value.userId !== 'string' || !value.userId.trim() ||
       (userId !== undefined && value.userId !== userId)) return null;
+  if (value.childId !== undefined && value.childId !== PRIMARY_CHILD_ID && !isExtraChildId(value.childId)) return null;
   if (typeof value.childName !== 'string' || !value.childName.trim()) return null;
   if (typeof value.age !== 'number' || !Number.isFinite(value.age) ||
       value.age < 2 || value.age > 17) return null;
@@ -107,6 +109,9 @@ export function normalizeChildProfile(value: unknown, userId?: string): ChildPro
 
   return {
     userId: value.userId,
+    ...(isExtraChildId(value.childId) ? { childId: value.childId } : {}),
+    ...(typeof value.createdAt === 'number' && Number.isFinite(value.createdAt) && value.createdAt > 0
+      ? { createdAt: value.createdAt } : {}),
     childName: value.childName.trim(),
     age: value.age,
     avatarId: value.avatarId,

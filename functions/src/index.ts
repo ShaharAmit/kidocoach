@@ -3,7 +3,7 @@ import { getAuth, type UserRecord } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, getFirestore, type DocumentReference } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { sign as cryptoSign } from 'crypto';
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { onCall, onRequest, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { onDocumentDeleted } from 'firebase-functions/v2/firestore';
 import { onObjectDeleted, onObjectFinalized, type StorageObjectData } from 'firebase-functions/v2/storage';
 import { setGlobalOptions } from 'firebase-functions/v2';
@@ -21,6 +21,10 @@ import {
   type CatalogActivities,
   type CatalogEntry,
 } from './catalogModel';
+
+import {
+  CHILD_COLLECTIONS, PRIMARY_CHILD_FIELDS, PRIMARY_CHILD_ID, appleCallbackIntentUrl, childIdsOfUserDoc, parseChildId,
+} from './familyModel';
 
 initializeApp();
 
@@ -76,6 +80,12 @@ const appleSignInPrivateKey = defineSecret('APPLE_SIGN_IN_PRIVATE_KEY');
 const appleTeamId = defineString('APPLE_TEAM_ID');
 const appleKeyId = defineString('APPLE_KEY_ID');
 const appleClientId = defineString('APPLE_CLIENT_ID', { default: 'com.kidocoach.app' });
+// Services ID used by Sign in with Apple outside iOS (website, Android app); see ADR-027.
+const appleServiceId = defineString('APPLE_SERVICE_ID', { default: 'com.kidocoach.web' });
+const androidPackage = defineString('ANDROID_APP_PACKAGE', { default: 'com.kidocoach.app' });
+const APP_URL_SCHEME = 'kidocoach';
+/** Which Apple client a grant was issued to: the iOS app (bundle ID) or the Services ID. */
+type AppleClient = 'app' | 'service';
 const APPLE_AUTH_BASE_URL = 'https://appleid.apple.com/auth';
 const MAX_APPLE_AUTHORIZATION_CODE_LENGTH = 2048;
 
@@ -103,6 +113,8 @@ interface GenerateRoutinePart1AudioResponse {
 
 interface AwardRoutineStepStarRequest {
   userId: string;
+  /** Owner of the stars; omitted for the primary child and by builds before multi-child. */
+  childId?: string;
   routineId: string;
   date: string;
   segment: 'morning' | 'evening';
@@ -245,7 +257,7 @@ function base64Url(input: string | Buffer): string {
 }
 
 /** Short-lived ES256 client secret for Apple's token/revoke endpoints. */
-function createAppleClientSecret(): string {
+function createAppleClientSecret(clientId: string): string {
   const now = Math.floor(Date.now() / 1000);
   const header = base64Url(JSON.stringify({ alg: 'ES256', kid: appleKeyId.value() }));
   const payload = base64Url(JSON.stringify({
@@ -253,7 +265,7 @@ function createAppleClientSecret(): string {
     iat: now,
     exp: now + 300,
     aud: 'https://appleid.apple.com',
-    sub: appleClientId.value(),
+    sub: clientId,
   }));
   const signingInput = `${header}.${payload}`;
   // Secrets pasted as a single line keep literal "\n" escapes.
@@ -262,13 +274,19 @@ function createAppleClientSecret(): string {
   return `${signingInput}.${base64Url(signature)}`;
 }
 
-async function postAppleAuth(endpoint: 'token' | 'revoke', params: Record<string, string>): Promise<Response> {
+async function postAppleAuth(
+  endpoint: 'token' | 'revoke',
+  client: AppleClient,
+  params: Record<string, string>
+): Promise<Response> {
+  // Apple only accepts a code or token from the client it was issued to.
+  const clientId = client === 'service' ? appleServiceId.value() : appleClientId.value();
   return fetch(`${APPLE_AUTH_BASE_URL}/${endpoint}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
-      client_id: appleClientId.value(),
-      client_secret: createAppleClientSecret(),
+      client_id: clientId,
+      client_secret: createAppleClientSecret(clientId),
       ...params,
     }),
   });
@@ -279,9 +297,9 @@ async function postAppleAuth(endpoint: 'token' | 'revoke', params: Record<string
  * out transport/server errors. Config validity is proven earlier: a refresh token is only stored
  * after Apple's token endpoint (which does validate the client secret) accepted the exchange.
  */
-async function revokeAppleRefreshToken(refreshToken: string): Promise<boolean> {
+async function revokeAppleRefreshToken(refreshToken: string, client: AppleClient): Promise<boolean> {
   try {
-    const response = await postAppleAuth('revoke', { token: refreshToken, token_type_hint: 'refresh_token' });
+    const response = await postAppleAuth('revoke', client, { token: refreshToken, token_type_hint: 'refresh_token' });
     if (response.ok) return true;
     console.warn(`[Apple] Token revocation failed with HTTP ${response.status}: ${await response.text()}`);
   } catch (err) {
@@ -672,9 +690,11 @@ export const generateRoutinePart1Audio = onCall(
  */
 export const registerAppleAuthorization = onCall(
   { timeoutSeconds: 30, memory: '256MiB', secrets: [appleSignInPrivateKey] },
-  async (request: CallableRequest<{ authorizationCode?: unknown }>): Promise<{ stored: true }> => {
+  async (request: CallableRequest<{ authorizationCode?: unknown; client?: unknown }>): Promise<{ stored: true }> => {
     const uid = requireUid(request);
     const code = request.data?.authorizationCode;
+    // Android signs in through the Services ID (web flow); iOS through the app's bundle ID.
+    const client: AppleClient = request.data?.client === 'service' ? 'service' : 'app';
     if (typeof code !== 'string' || !code || code.length > MAX_APPLE_AUTHORIZATION_CODE_LENGTH) {
       throw new HttpsError('invalid-argument', 'A valid Apple authorization code is required.');
     }
@@ -684,7 +704,7 @@ export const registerAppleAuthorization = onCall(
 
     let response: Response;
     try {
-      response = await postAppleAuth('token', { code, grant_type: 'authorization_code' });
+      response = await postAppleAuth('token', client, { code, grant_type: 'authorization_code' });
     } catch (err) {
       console.warn('[registerAppleAuthorization] Apple token request failed:', err);
       throw new HttpsError('unavailable', 'Could not reach Apple. Try again later.');
@@ -697,6 +717,7 @@ export const registerAppleAuthorization = onCall(
 
     await db.collection('apple_tokens').doc(uid).set({
       refreshToken: body.refresh_token,
+      client,
       updatedAt: FieldValue.serverTimestamp(),
     });
     return { stored: true };
@@ -716,8 +737,10 @@ export const deleteAccount = onCall(
     const appleTokenRef = db.collection('apple_tokens').doc(uid);
 
     if (request.data?.appleTokenRevoked !== true && hasAppleProvider(await getAuthUserOrNull(uid))) {
-      const refreshToken = (await appleTokenRef.get()).get('refreshToken');
-      const revoked = typeof refreshToken === 'string' && await revokeAppleRefreshToken(refreshToken);
+      const appleToken = await appleTokenRef.get();
+      const refreshToken = appleToken.get('refreshToken');
+      const revoked = typeof refreshToken === 'string' &&
+        await revokeAppleRefreshToken(refreshToken, appleToken.get('client') === 'service' ? 'service' : 'app');
       if (!revoked) {
         throw new HttpsError('failed-precondition', 'Confirm with Apple to finish deleting this account.', {
           reason: 'apple-reauth-required',
@@ -745,6 +768,81 @@ export const deleteAccount = onCall(
   }
 );
 
+/** Document that owns a child's routines, stars and trophies (ADR-026). */
+function childRootRef(uid: string, childId: string): DocumentReference {
+  const userRef = db.collection('users').doc(uid);
+  return childId === PRIMARY_CHILD_ID ? userRef : userRef.collection('children').doc(childId);
+}
+
+/**
+ * Permanently removes one child of the caller's family: its routines, stars and trophies, then
+ * its profile. The last child can't be removed (the family resets or deletes the account instead).
+ * Data goes first, so a failed call leaves the child visible and safe to retry, and a later child
+ * that reuses the primary slot never inherits leftovers.
+ */
+export const removeChild = onCall(
+  { timeoutSeconds: 120, memory: '256MiB' },
+  async (request: CallableRequest<{ childId?: unknown }>): Promise<{ removed: true }> => {
+    const uid = requireUid(request);
+    const childId = request.data?.childId === undefined ? null : parseChildId(request.data.childId);
+    if (!childId) {
+      throw new HttpsError('invalid-argument', 'childId is not a valid child.');
+    }
+    const userRef = db.collection('users').doc(uid);
+    const childIds = childIdsOfUserDoc((await userRef.get()).data());
+    if (childIds.includes(childId) && childIds.length === 1) {
+      throw new HttpsError('failed-precondition', 'A family needs at least one child.');
+    }
+
+    if (childId === PRIMARY_CHILD_ID) {
+      for (const name of CHILD_COLLECTIONS) await db.recursiveDelete(userRef.collection(name));
+    } else {
+      await db.recursiveDelete(childRootRef(uid, childId));
+    }
+    if (childIds.includes(childId)) {
+      await userRef.update(childId === PRIMARY_CHILD_ID
+        ? Object.fromEntries(PRIMARY_CHILD_FIELDS.map((field) => [field, FieldValue.delete()]))
+        : { [`children.${childId}`]: FieldValue.delete() });
+    }
+    console.info(`[removeChild] Removed a child of ${uid}`);
+    return { removed: true };
+  }
+);
+
+/**
+ * "Reset questionnaire": deletes every child of the caller's family (`users/{uid}` and all its
+ * subcollections), so the parent can set up again. The Auth user, sign-in and subscription stay.
+ */
+export const resetFamily = onCall(
+  { timeoutSeconds: 120, memory: '256MiB' },
+  async (request: CallableRequest<unknown>): Promise<{ reset: true }> => {
+    const uid = requireUid(request);
+    await db.recursiveDelete(db.collection('users').doc(uid));
+    console.info(`[resetFamily] Reset family ${uid}`);
+    return { reset: true };
+  }
+);
+
+/**
+ * Sign in with Apple on Android (ADR-027). Apple posts its response (`response_mode=form_post`,
+ * required when the email scope is requested) to this HTTPS return URL; it is relayed to the app
+ * as a deep link. Nothing is stored or logged here: the ID token is only usable with the nonce
+ * the app kept, and the authorization code only with our server-side client secret.
+ */
+export const appleSignInCallback = onRequest({ memory: '256MiB', maxInstances: 5 }, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.method !== 'POST') {
+    res.status(405).send('Method not allowed');
+    return;
+  }
+  const url = appleCallbackIntentUrl(req.body, APP_URL_SCHEME, androidPackage.value());
+  if (!url) {
+    res.status(400).send('Invalid sign-in response. Return to KidoCoach and try again.');
+    return;
+  }
+  res.redirect(303, url);
+});
+
 export const awardRoutineStepStar = onCall(
   { timeoutSeconds: 30, memory: '256MiB' },
   async (
@@ -756,6 +854,10 @@ export const awardRoutineStepStar = onCall(
     }
 
     const { userId, routineId, date, segment, stepIndex, stepId, stars = 1 } = request.data ?? {};
+    const childId = parseChildId(request.data?.childId);
+    if (!childId) {
+      throw new HttpsError('invalid-argument', 'childId is not a valid child.');
+    }
     if (!userId || !routineId || !date || (segment !== 'morning' && segment !== 'evening')) {
       throw new HttpsError(
         'invalid-argument',
@@ -782,12 +884,21 @@ export const awardRoutineStepStar = onCall(
     }
 
     const userRef = db.collection('users').doc(userId);
-    const statsRef = userRef.collection('stats').doc('main');
+    const childRef = childRootRef(userId, childId);
+    const statsRef = childRef.collection('stats').doc('main');
     const eventId = `${date}_${routineId}_${segment}_${stepId}`;
-    const awardRef = userRef.collection('awards').doc(eventId);
+    const awardRef = childRef.collection('awards').doc(eventId);
 
     return db.runTransaction(async (tx) => {
-      const [statsSnap, awardSnap] = await Promise.all([tx.get(statsRef), tx.get(awardRef)]);
+      const [statsSnap, awardSnap, userSnap] = await Promise.all([
+        tx.get(statsRef),
+        tx.get(awardRef),
+        childId === PRIMARY_CHILD_ID ? null : tx.get(userRef),
+      ]);
+      // A removed child must not get its stars document recreated by a late or replayed award.
+      if (userSnap && !childIdsOfUserDoc(userSnap.data()).includes(childId)) {
+        throw new HttpsError('not-found', 'This child is no longer part of the family.');
+      }
       const currentTotal = Number(statsSnap.data()?.totalStars ?? 0);
 
       if (awardSnap.exists) {

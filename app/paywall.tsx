@@ -255,7 +255,8 @@ export default function PaywallScreen() {
 
   const openLegalLink = async (path: string) => {
     if (!(await requestParentalGate('This opens a web page outside the app.'))) return;
-    Linking.openURL(`${LEGAL_BASE_URL}/${path}`).catch(() => {});
+    // `app=1` shows the page without the website's menu and sign-up links (ADR-016).
+    Linking.openURL(`${LEGAL_BASE_URL}/${path}?app=1`).catch(() => {});
   };
 
   return (
@@ -351,8 +352,23 @@ export default function PaywallScreen() {
           )}
         </TouchableOpacity>
 
+        <Text style={[styles.planBilled, { textAlign: 'center', marginBottom: vs(8) }]}>
+          One subscription works on iPhone, iPad and Android. Already subscribed on another device?
+        </Text>
+        <TouchableOpacity
+          style={{ alignSelf: 'center', marginBottom: vs(12) }}
+          accessibilityRole="button"
+          disabled={purchasing || restoring}
+          onPress={() => {
+            void requestParentalGate('Signing in is for grown-ups.').then((passed) => {
+              if (passed) router.replace('/profile');
+            });
+          }}
+        >
+          <Text style={styles.footerLink}>Sign in to your parent account</Text>
+        </TouchableOpacity>
         <Text style={[styles.planBilled, { textAlign: 'center', marginBottom: vs(12) }]}>
-          Restore Purchases restores paid access only. sign in to a linked parent account to recover your family.
+          Restore Purchases restores paid access from this store only.
         </Text>
         <View style={styles.footerRow}>
           <TouchableOpacity onPress={handleRestore} disabled={restoring || purchasing}>

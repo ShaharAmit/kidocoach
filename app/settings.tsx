@@ -12,16 +12,15 @@ import {
   View,
 } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { getChildProfile, saveChildProfile, saveUserProfileDoc } from '../services/profile';
-import { clearLocalFamilySession } from '../services/accountSession';
+import { saveChildProfile, saveUserProfileDoc } from '../services/profile';
+import { clearLocalFamilySession, removeChild, resetFamily } from '../services/accountSession';
+import { useFamily } from '../hooks/useFamily';
+import { MAX_CHILDREN, childIdOf } from '../utils/children';
 import { clearAllLocalCachedAssets } from '../services/assetCacheService';
 import { colors, contentColumn, fs, ms, vs } from '../theme';
 import { ChildProfile } from '../types';
 import { getDisplayedTotalStars } from '../services/stars';
 import { useIsOnline } from '../hooks/useIsOnline';
-import { collection, deleteDoc, doc, getDocs } from 'firebase/firestore';
-import { db } from '../services/firebase';
-import { cancelRoutineNotification } from '../services/notifications';
 import PageBackground from '../components/PageBackground';
 import { getNativeHeaderOptions } from '../components/ScreenHeader';
 import { requestParentalGate } from '../components/ParentalGate';
@@ -33,53 +32,48 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 const LEGAL_BASE_URL = 'https://kidocoach.app';
 
 export default function SettingsScreen() {
-  const [profile, setProfile] = useState<ChildProfile | null>(null);
+  const { children: familyChildren, activeChild: profile, switchChild } = useFamily();
+  const activeChildId = profile ? childIdOf(profile) : null;
   const [starsCount, setStarsCount] = useState(0);
   const isOnline = useIsOnline();
   const [isResetting, setIsResetting] = useState(false);
   const [isSavingCaptions, setIsSavingCaptions] = useState(false);
   const [isClearingCache, setIsClearingCache] = useState(false);
+  const [removingChildId, setRemovingChildId] = useState<string | null>(null);
   const [lockMethod, setLockMethod] = useState<ParentalLockMethod | null>(null);
   const [isEditingLock, setIsEditingLock] = useState(false);
 
   useEffect(() => {
     let mounted = true;
-
-    async function loadSettingsData() {
-      const loadedProfile = await getChildProfile();
-      if (!mounted) return;
-
-      if (!loadedProfile) {
-        setProfile(null);
-        setStarsCount(0);
-        return;
-      }
-
-      setProfile(loadedProfile);
-      setStarsCount(loadedProfile.totalStarsEarned ?? 0);
-      const stars = await getDisplayedTotalStars(loadedProfile.userId, loadedProfile.totalStarsEarned ?? 0);
-      if (!mounted) return;
-      setStarsCount(stars);
-    }
-
     getParentalLockMethod().then((method) => {
       if (mounted) setLockMethod(method);
     }).catch(() => undefined);
-
-    loadSettingsData().catch((err) => {
-      console.warn('[Settings] failed to load profile:', err);
-    });
-
     return () => {
       mounted = false;
     };
   }, []);
 
+  // Stars belong to the child being viewed.
+  const cachedStars = profile?.totalStarsEarned ?? 0;
+  const profileUserId = profile?.userId;
+  useEffect(() => {
+    let mounted = true;
+    setStarsCount(cachedStars);
+    if (!profileUserId || !activeChildId) return;
+    getDisplayedTotalStars(profileUserId, cachedStars, activeChildId)
+      .then((stars) => {
+        if (mounted) setStarsCount(stars);
+      })
+      .catch((err) => console.warn('[Settings] failed to load stars:', err));
+    return () => {
+      mounted = false;
+    };
+  }, [profileUserId, activeChildId, cachedStars]);
+
   const handleResetQuestionnaire = async () => {
     if (isResetting) return;
 
-    const existingProfile = await getChildProfile();
-    if (!existingProfile) {
+    if (!profile) {
       await clearLocalFamilySession();
       await clearAllLocalCachedAssets();
       router.replace('/onboarding/questionnaire' as never);
@@ -88,39 +82,9 @@ export default function SettingsScreen() {
 
     setIsResetting(true);
     try {
-      const { userId } = existingProfile;
-      const routinesSnap = await getDocs(collection(db, 'users', userId, 'routines'));
-
-      for (const routineDoc of routinesSnap.docs) {
-        const data = routineDoc.data() as Record<string, unknown>;
-        const notificationId = data.notificationId;
-        if (typeof notificationId === 'string' && notificationId.length > 0) {
-          await cancelRoutineNotification(notificationId).catch((err) => {
-            console.warn('[Settings] failed to cancel scheduled notification:', err);
-          });
-        }
-
-        const activitiesSnap = await getDocs(
-          collection(db, 'users', userId, 'routines', routineDoc.id, 'activities')
-        );
-        await Promise.all(activitiesSnap.docs.map((activityDoc) => deleteDoc(activityDoc.ref)));
-        await deleteDoc(routineDoc.ref);
-      }
-
-      const [awardsSnap, trophiesSnap] = await Promise.all([
-        getDocs(collection(db, 'users', userId, 'awards')),
-        getDocs(collection(db, 'users', userId, 'trophies')),
-      ]);
-
-      await Promise.all([
-        ...awardsSnap.docs.map((awardDoc) => deleteDoc(awardDoc.ref)),
-        ...trophiesSnap.docs.map((trophyDoc) => deleteDoc(trophyDoc.ref)),
-      ]);
-
-      await deleteDoc(doc(db, 'users', userId, 'stats', 'main')).catch(() => {});
-      await clearLocalFamilySession();
+      // Every child's routines, stars and trophies are deleted on the server, then on this device.
+      await resetFamily();
       await clearAllLocalCachedAssets();
-      await deleteDoc(doc(db, 'users', userId));
 
       Alert.alert(
         'Questionnaire reset',
@@ -129,16 +93,42 @@ export default function SettingsScreen() {
       );
     } catch (err) {
       console.warn('[Settings] reset questionnaire failed:', err);
-      Alert.alert('Reset failed', 'Could not reset right now. Please try again.');
+      Alert.alert('Reset failed', 'Could not reset right now. Check your connection and try again.');
     } finally {
       setIsResetting(false);
     }
   };
 
+  const handleRemoveChild = async (child: ChildProfile) => {
+    if (removingChildId) return;
+    setRemovingChildId(childIdOf(child));
+    try {
+      await removeChild(childIdOf(child));
+    } catch (err) {
+      console.warn('[Settings] remove child failed:', err);
+      Alert.alert('Could not remove', `${child.childName} was not removed. Check your connection and try again.`);
+    } finally {
+      setRemovingChildId(null);
+    }
+  };
+
+  const confirmRemoveChild = (child: ChildProfile) => {
+    Alert.alert(
+      `Remove ${child.childName}?`,
+      `This permanently deletes ${child.childName}'s routines, stars and trophies from every device. It cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: () => { void handleRemoveChild(child); } },
+      ]
+    );
+  };
+
   const confirmResetQuestionnaire = () => {
     Alert.alert(
       'Reset questionnaire?',
-      'This will reset app counting and routines, clear the profile, and take you back to setup.',
+      familyChildren.length > 1
+        ? 'This removes all children with their routines and stars, and takes you back to setup.'
+        : 'This will reset app counting and routines, clear the profile, and take you back to setup.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -169,7 +159,8 @@ export default function SettingsScreen() {
 
   const openLegalPage = async (path: 'privacy' | 'terms') => {
     if (!(await requestParentalGate('This opens a web page outside the app.'))) return;
-    Linking.openURL(`${LEGAL_BASE_URL}/${path}`).catch(() => {});
+    // `app=1` shows the page without the website's menu and sign-up links (ADR-016).
+    Linking.openURL(`${LEGAL_BASE_URL}/${path}?app=1`).catch(() => {});
   };
 
   const confirmClearCache = () => {
@@ -192,14 +183,12 @@ export default function SettingsScreen() {
     if (!profile || isSavingCaptions) return;
 
     setIsSavingCaptions(true);
-    const updatedProfile: ChildProfile = { ...profile, showCaptions: value };
-    setProfile(updatedProfile);
+    const updatedProfile: ChildProfile = { ...profile, showCaptions: value, updatedAt: Date.now() };
 
     try {
       await saveChildProfile(updatedProfile);
     } catch (err) {
       console.warn('[Settings] failed to save caption preference:', err);
-      setProfile(profile); // revert on failure
       Alert.alert('Save failed', 'Could not save the caption preference on this device.');
       return;
     } finally {
@@ -219,9 +208,6 @@ export default function SettingsScreen() {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <View style={[styles.card, styles.profileCard]}>
           <View style={styles.cardHeader}>
-            <View style={styles.iconBubble}>
-              <Text style={styles.iconEmoji}>{profile ? '🧒' : '🙂'}</Text>
-            </View>
             <View style={styles.cardHeaderTextWrap}>
               <Text style={styles.cardTitle}>{profile?.childName ?? 'Your child'}</Text>
             </View>
@@ -239,6 +225,62 @@ export default function SettingsScreen() {
             <Text style={styles.infoLabel}>Stars</Text>
             <Text style={styles.infoValue}>⭐ {starsCount}</Text>
           </View>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Children ({familyChildren.length} of {MAX_CHILDREN})</Text>
+          <Text style={styles.actionSubtitle}>
+            One subscription covers every child. Each child has their own routines, stars and reminders.
+          </Text>
+          {familyChildren.map((child) => {
+            const id = childIdOf(child);
+            const viewing = id === activeChildId;
+            return (
+              <View key={id} style={styles.childRow}>
+                <TouchableOpacity
+                  style={styles.childInfo}
+                  disabled={viewing}
+                  accessibilityRole="button"
+                  accessibilityLabel={viewing ? `${child.childName}, viewing` : `View ${child.childName}`}
+                  onPress={() => { void switchChild(id); }}
+                >
+                  <Text style={styles.childName} numberOfLines={1}>{child.childName}</Text>
+                  <Text style={styles.childMeta}>
+                    Age {child.age} · {viewing ? 'Viewing now' : 'Tap to view'}
+                  </Text>
+                </TouchableOpacity>
+                {familyChildren.length > 1 ? (
+                  removingChildId === id ? (
+                    <ActivityIndicator color={colors.textMuted} />
+                  ) : (
+                    <TouchableOpacity
+                      disabled={!isOnline || removingChildId !== null}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${child.childName}`}
+                      accessibilityState={{ disabled: !isOnline || removingChildId !== null }}
+                      style={(!isOnline || removingChildId !== null) && styles.actionCardDisabled}
+                      onPress={() => confirmRemoveChild(child)}
+                    >
+                      <Text style={styles.childRemove}>Remove</Text>
+                    </TouchableOpacity>
+                  )
+                ) : null}
+              </View>
+            );
+          })}
+          {familyChildren.length < MAX_CHILDREN ? (
+            <TouchableOpacity
+              style={[styles.addChildButton, !isOnline && styles.actionCardDisabled]}
+              disabled={!isOnline}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !isOnline }}
+              onPress={() => router.push('/onboarding/questionnaire?child=new' as never)}
+            >
+              <Text style={styles.addChildText}>
+                {isOnline ? '＋ Add a child' : 'Connect to the internet to add a child'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <View style={[styles.card, styles.avatarCard]}>
@@ -389,18 +431,6 @@ const styles = StyleSheet.create({
   cardHeaderTextWrap: {
     flex: 1,
   },
-  iconBubble: {
-    width: ms(42),
-    height: ms(42),
-    borderRadius: ms(21),
-    backgroundColor: '#FFFFFFAA',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: ms(10),
-  },
-  iconEmoji: {
-    fontSize: fs(21),
-  },
   cardTitle: {
     fontSize: fs(16),
     fontWeight: '800',
@@ -422,6 +452,48 @@ const styles = StyleSheet.create({
     fontSize: fs(14),
     color: colors.textDark,
     fontWeight: '700',
+  },
+  childRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: vs(10),
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+    marginTop: vs(8),
+  },
+  childInfo: {
+    flex: 1,
+    paddingRight: ms(10),
+  },
+  childName: {
+    fontSize: fs(16),
+    fontWeight: '800',
+    color: colors.textInk,
+  },
+  childMeta: {
+    fontSize: fs(13),
+    color: colors.textSlate,
+    marginTop: vs(2),
+  },
+  childRemove: {
+    fontSize: fs(14),
+    fontWeight: '700',
+    color: colors.dangerStrong,
+    paddingVertical: vs(6),
+    paddingLeft: ms(8),
+  },
+  addChildButton: {
+    marginTop: vs(8),
+    paddingVertical: vs(12),
+    borderRadius: ms(12),
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+  },
+  addChildText: {
+    fontSize: fs(15),
+    fontWeight: '800',
+    color: colors.textInk,
   },
   actionCard: {
     backgroundColor: '#F1F5F9',

@@ -8,7 +8,7 @@ interface Props {
 
 export default function ProviderSignInButton({ provider, disabled, onClick }: Props) {
   return (
-    <button type="button" className={`provider-sign-in provider-sign-in--${provider}`}
+    <button type="button" className={`btn btn--block provider-sign-in provider-sign-in--${provider}`}
       disabled={disabled} onClick={onClick}>
       {provider === 'google' ? (
         <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" focusable="false">

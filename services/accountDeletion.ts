@@ -20,7 +20,8 @@ function isAppleReauthRequired(err: unknown): boolean {
  * Permanently deletes the current family: provider grants (Apple/Google), all server data and the
  * Firebase Auth user (via the `deleteAccount` callable), then every local trace on this device.
  * The backend revokes Sign in with Apple using the refresh token stored at sign-in, so no Apple
- * prompt is shown; only accounts without a usable stored token see Apple's sheet once.
+ * prompt is shown; only accounts without a usable stored token see Apple's sheet (iOS) or
+ * sign-in page (Android) once.
  * Store subscriptions are NOT cancelled — Apple/Google own billing; the UI must say so.
  * Leaves the device signed in as a fresh guest, ready for onboarding.
  */
@@ -32,8 +33,8 @@ export async function deleteFamilyAccount(): Promise<void> {
     await deleteAccountCallable({});
   } catch (err) {
     if (!isAppleReauthRequired(err)) throw err;
-    await revokeAppleSignInWithPrompt();
-    await deleteAccountCallable({ appleTokenRevoked: true });
+    const revoked = await revokeAppleSignInWithPrompt();
+    await deleteAccountCallable(revoked ? { appleTokenRevoked: true } : {});
   }
 
   await clearLocalFamilySession();

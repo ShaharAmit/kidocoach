@@ -13,7 +13,8 @@ import { hasActivityCatalog, refreshActivityCatalog } from '../services/activity
 import { getCurrentSegment } from '../utils/timeOfDay';
 import { getPaidStatus, refreshPaidStatusFromRevenueCat } from '../services/subscription';
 import { getChildProfile } from '../services/profile';
-import { recoverSignedInFamily } from '../services/accountSession';
+import { recoverSignedInFamily, syncSignedInFamily } from '../services/accountSession';
+import { PRIMARY_CHILD_ID, childIdOf, parseRoutineId, routineIdFor } from '../utils/children';
 import { getAccessRoute } from '../utils/accessRoute';
 import { markBootComplete } from '../services/bootState';
 import { initPurchases } from '../services/purchases';
@@ -25,6 +26,21 @@ import DayNightTransition from '../components/DayNightTransition';
 import { useIsOnline } from '../hooks/useIsOnline';
 
 const PAID_STATUS_BOOT_BUDGET_MS = 5000;
+// Children added or removed on another device; past this, boot uses the family already on this one.
+const FAMILY_SYNC_BOOT_BUDGET_MS = 5000;
+
+/** Resolves true when another device changed the family and this one caught up in time. */
+function syncFamilyWithinBootBudget(): Promise<boolean> {
+  let budgetTimer: ReturnType<typeof setTimeout> | undefined;
+  const fallback = new Promise<boolean>((resolve) => {
+    budgetTimer = setTimeout(() => resolve(false), FAMILY_SYNC_BOOT_BUDGET_MS);
+  });
+  const sync = syncSignedInFamily().catch((err) => {
+    console.warn('[Loading] Family sync failed; using the family on this device:', err);
+    return false;
+  });
+  return Promise.race([sync, fallback]).finally(() => clearTimeout(budgetTimer));
+}
 
 async function refreshPaidStatusWithinBootBudget(): Promise<boolean> {
   await initPurchases();
@@ -87,6 +103,8 @@ export default function LoadingScreen() {
         }
 
         const onboardingDone = profile !== null;
+        // Linked accounts can be used on several devices; overlaps the checks below.
+        const familySync = profile && !user.isAnonymous && !isWarmStart ? syncFamilyWithinBootBudget() : null;
         // Started early so Firestore reads overlap the subscription check.
         const bootstrap = onboardingDone
           ? primeHomeBootstrap(user.uid).catch((err) => {
@@ -122,14 +140,21 @@ export default function LoadingScreen() {
           setProgress(50);
 
           await bootstrap;
+          // A sync that changed the family already refreshed the routines snapshot.
+          if (familySync && await familySync) profile = (await getChildProfile()) ?? profile;
 
           const snapshot = getHomeBootstrapSnapshot(user.uid);
-          const routines: Routine[] = snapshot?.routines ?? [];
+          const allRoutines: Routine[] = snapshot?.routines ?? [];
+          const activeChildId = profile ? childIdOf(profile) : PRIMARY_CHILD_ID;
+          // Only the child on screen blocks the launch; the other children prefetch behind it.
+          const routines = allRoutines.filter((routine) =>
+            (routine.childId ?? parseRoutineId(routine.id).childId) === activeChildId);
 
           if (routines.length === 0 && profile) {
             const fallbackMorning: Routine = {
-              id: 'morning',
+              id: routineIdFor(activeChildId, 'morning'),
               userId: profile.userId,
+              ...(activeChildId === PRIMARY_CHILD_ID ? {} : { childId: activeChildId }),
               childName: profile.childName,
               childAge: profile.age,
               avatarId: profile.avatarId,
@@ -156,7 +181,10 @@ export default function LoadingScreen() {
               },
               { awaitMergedVideos: isWarmStart }
             );
-            scheduleBackgroundPrefetch(routines);
+            scheduleBackgroundPrefetch([
+              ...routines,
+              ...allRoutines.filter((routine) => !routines.includes(routine)),
+            ]);
             ensureCatalogListener();
           }
         }

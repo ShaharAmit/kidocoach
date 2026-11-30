@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { ButtonLink } from './ui';
 import { resolveStorageAssetUrl, type SampleClipConfig } from '../services/siteConfig';
 
 /** Playable URL for a sample clip, or '' when the file doesn't exist (the SPA fallback serves HTML for missing /samples files). */
@@ -127,7 +127,7 @@ export default function InteractiveRoutinePreview() {
       </p>
 
       <div className="preview-controls">
-        <label className="preview-field">
+        <label className="field">
           <span>Child&apos;s first name</span>
           <input
             type="text"
@@ -137,7 +137,7 @@ export default function InteractiveRoutinePreview() {
             onChange={(e) => setSampleName(e.target.value)}
           />
         </label>
-        <label className="preview-field">
+        <label className="field">
           <span>Wake-up time</span>
           <input
             type="time"
@@ -145,7 +145,7 @@ export default function InteractiveRoutinePreview() {
             onChange={(e) => setWakeTime(e.target.value || '07:00')}
           />
         </label>
-        <label className="preview-field">
+        <label className="field">
           <span>Morning pace</span>
           <select value={pace} onChange={(e) => setPace(e.target.value as 'normal' | 'dreamy')}>
             <option value="normal">Steady &amp; playful (~23 min)</option>
@@ -170,9 +170,7 @@ export default function InteractiveRoutinePreview() {
       </div>
 
       <div className="preview-cta-footer">
-        <Link to="/profile" className="hero-cta-primary">
-          Save {cleanName}&apos;s Routine in Your Profile →
-        </Link>
+        <ButtonLink to="/profile" size="lg">Save {cleanName}&apos;s Routine in Your Profile →</ButtonLink>
       </div>
     </section>
   );

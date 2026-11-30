@@ -1,35 +1,12 @@
-.legal-shell {
-  min-height: 100vh;
-  display: flex;
-  justify-content: center;
-  padding: 44px 16px;
-}
-
 .legal-card {
-  width: min(920px, 100%);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  padding: 26px;
-  box-shadow: 0 18px 46px rgba(26, 89, 110, 0.15);
-}
-
-.back-link {
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 800;
-  font-family: 'Baloo 2', 'Nunito', 'Avenir Next', sans-serif;
-  color: var(--ink-2);
-  margin-bottom: 12px;
+  padding: 30px;
 }
 
 .legal-card h1 {
   margin: 0;
-  font-size: clamp(30px, 4vw, 42px);
-  line-height: 1.06;
-  font-family: 'Baloo 2', 'Nunito', 'Avenir Next', sans-serif;
+  font-size: clamp(30px, 4vw, 40px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
 }
 
 .meta {
@@ -40,18 +17,38 @@
 }
 
 .legal-card section {
-  margin-bottom: 18px;
+  margin-top: 26px;
+  scroll-margin-top: 16px;
 }
 
 .legal-card h2 {
   margin: 0 0 8px;
-  font-size: 20px;
-  font-family: 'Baloo 2', 'Nunito', 'Avenir Next', sans-serif;
+  font-size: 21px;
 }
 
 .legal-card p {
   margin: 0;
   color: var(--ink-1);
   font-size: 16px;
-  line-height: 1.65;
+  line-height: 1.7;
+}
+
+.legal-card p + p {
+  margin-top: 12px;
+}
+
+.legal-card .email-pref-body {
+  margin: 12px 0 18px;
+  font-size: 17px;
+}
+
+.legal-card a {
+  color: var(--brand-2);
+  font-weight: 700;
+}
+
+@media (max-width: 560px) {
+  .legal-card {
+    padding: 20px;
+  }
 }

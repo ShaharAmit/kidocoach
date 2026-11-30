@@ -20,14 +20,16 @@ import { deleteFamilyAccount } from '../services/accountDeletion';
 import { requestParentalGate } from '../components/ParentalGate';
 import ParentLockFirstRun from '../components/ParentLockFirstRun';
 import { useIsOnline } from '../hooks/useIsOnline';
-import { getChildProfile } from '../services/profile';
+import { getChildren } from '../services/profile';
 import { refreshPaidStatusFromRevenueCat } from '../services/subscription';
 import { ChildProfile } from '../types';
 import { colors, contentColumn, fs, ms, s, vs } from '../theme';
 
 export default function ProfileScreen() {
   const [user, setUser] = useState<User | null>(auth.currentUser);
-  const [profile, setProfile] = useState<ChildProfile | null>(null);
+  const [family, setFamily] = useState<ChildProfile[]>([]);
+  const profile = family[0] ?? null;
+  const familyNames = family.map((child) => child.childName).join(', ');
   const [providers, setProviders] = useState<AccountProvider[]>([]);
   const [mode, setMode] = useState<'register' | 'login'>('register');
   const [email, setEmail] = useState('');
@@ -48,7 +50,7 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     let active = true;
-    getChildProfile().then((value) => { if (active) setProfile(value); })
+    getChildren().then((value) => { if (active) setFamily(value); })
       .catch((err: unknown) => { if (active) setError(getAccountErrorMessage(err)); });
     return () => { active = false; };
   }, [user]);
@@ -170,7 +172,7 @@ export default function ProfileScreen() {
     if (!(await requestParentalGate('Deleting the account is permanent.'))) return;
     Alert.alert(
       'Delete account permanently?',
-      `This deletes ${profile ? `${profile.childName}'s` : 'your'} setup, routines, stars and ` +
+      `This deletes ${family.length > 1 ? `every child's (${familyNames})` : profile ? `${profile.childName}'s` : 'your'} setup, routines, stars and ` +
         `${isLinked ? 'your parent account' : 'this guest family'} from our servers and this device. ` +
         'It cannot be undone.\n\nDeleting does not cancel an App Store or Google Play subscription — ' +
         'cancel it in your store subscription settings first.',
@@ -192,13 +194,16 @@ export default function ProfileScreen() {
           <View pointerEvents={isOnline ? 'auto' : 'none'} style={!isOnline && styles.offlineDisabled}>
           <View style={styles.card}>
             <MaterialCommunityIcons name="account-circle-outline" size={ms(64)} color={colors.primary} />
-            <Text style={styles.title}>{profile? profile.childName + '\'s' : ''} Parent profile</Text>
+            <Text style={styles.title}>
+              {family.length === 1 ? `${family[0].childName}'s parent profile` : 'Parent profile'}
+            </Text>
             <Text style={styles.subtitle}>
               {isLinked ? user.email ?? 'Connected parent account' : 'Guest family on this device'}
             </Text>
             <Text style={styles.body}>
-              Connect an account to keep your child&apos;s setup and routines across devices.
-              Purchase restoration only confirms paid access; it does not recover your family or identify your Firebase account.
+              Connect an account to keep your children&apos;s setup and routines across devices, and to use
+              one subscription on both iPhone/iPad and Android: sign in with the same account on each device.
+              Purchase restoration only confirms paid access; it does not recover your family or identify your account.
             </Text>
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             {busy ? <ActivityIndicator color={colors.primary} style={styles.spinner} /> : null}
@@ -237,7 +242,18 @@ export default function ProfileScreen() {
                     ? void register() : requestLogin(() => loginParentWithEmail(email, password))}>
                   <Text style={styles.buttonText}>{mode === 'register' ? 'Register with email' : 'Sign in with email'}</Text>
                 </TouchableOpacity>
-                {providers.map((provider) => provider === 'apple' ? (
+                {providers.map((provider) => provider === 'apple' && Platform.OS !== 'ios' ? (
+                  // Android has no native Apple button; this opens Apple's sign-in page (ADR-027).
+                  <TouchableOpacity key={provider} disabled={busy} style={styles.appleButton}
+                    accessibilityRole="button"
+                    onPress={() => mode === 'register'
+                      ? void connect(provider) : requestLogin(() => loginParentProvider(provider))}>
+                    <MaterialCommunityIcons name="apple" size={ms(20)} color="#FFF" />
+                    <Text style={styles.buttonText}>
+                      {mode === 'register' ? 'Continue with Apple' : 'Sign in with Apple'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : provider === 'apple' ? (
                   <View key={provider} pointerEvents={busy ? 'none' : 'auto'}>
                     <AppleAuthentication.AppleAuthenticationButton
                       buttonType={mode === 'register'
@@ -301,6 +317,10 @@ const styles = StyleSheet.create({
   button: { backgroundColor: colors.primary, padding: s(16), borderRadius: ms(14), alignItems: 'center' },
   buttonText: { color: '#FFF', fontWeight: '700', fontSize: fs(16) },
   secondaryButton: { paddingVertical: vs(10), alignItems: 'center' },
+  appleButton: {
+    backgroundColor: '#000', height: vs(48), borderRadius: ms(14), flexDirection: 'row',
+    alignItems: 'center', justifyContent: 'center', gap: s(8),
+  },
   link: { color: colors.primary, fontWeight: '600', fontSize: fs(15) },
   error: { color: '#B42318', fontSize: fs(15) },
   spinner: { marginVertical: vs(8) },

@@ -10,6 +10,8 @@ A parent sets up routines for a child aged 2–12. The child watches pre-rendere
 by first name. The parent holds the account; the child never signs in, types or uploads anything.
 
 - **Child data:** first name, birth date/age, questionnaire answers, wake-up/bedtime, routines, stars.
+  A family can add up to 4 children; each has the same fields and nothing more, and a parent can remove
+  one child (its routines, stars and trophies are deleted) without deleting the account.
 - **Necessity:** the first name is the product's personalization; age picks age-appropriate activities;
   the schedule drives reminders. Nothing else is collected about the child.
 - **Gender** is not collected (removed under data minimisation, Art. 5(1)(c)). The profile parser ignores a

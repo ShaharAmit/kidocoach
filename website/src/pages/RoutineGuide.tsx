@@ -1,6 +1,6 @@
-import { Link } from 'react-router-dom';
-import { openPrivacyChoices } from '../services/analytics';
 import InteractiveRoutinePreview from '../components/InteractiveRoutinePreview';
+import PageShell from '../components/PageShell';
+import { ButtonLink } from '../components/ui';
 import '../styles/home.css';
 
 export type GuideVariant = 'morning' | 'bedtime' | 'visual';
@@ -121,29 +121,15 @@ export default function RoutineGuidePage({ variant }: { variant: GuideVariant })
   const content = GUIDE_CONTENT[variant];
 
   return (
-    <main className="home-shell">
-      <header className="top-bar">
-        <Link to="/" className="brand-lockup" style={{ textDecoration: 'none' }} aria-label="KidoCoach home">
-          <img className="brand-mark" src="/logo.png?v=9e729603" alt="" aria-hidden="true" />
-          <span className="brand-name">KidoCoach</span>
-        </Link>
-        <Link to="/profile" className="hero-cta-primary">
-          Get Started / Profile
-        </Link>
-      </header>
-
+    <PageShell mainClassName="home-shell">
       <section className="hero-layout">
         <div className="hero-copy">
           <p className="eyebrow">{content.eyebrow}</p>
           <h1 className="hero-title">{content.title}</h1>
           <p className="hero-subtitle">{content.subtitle}</p>
           <div className="hero-cta-row">
-            <Link to="/profile" className="hero-cta-primary">
-              Set Up Your Child&apos;s Routine
-            </Link>
-            <Link to="/" className="hero-cta-secondary">
-              Watch Welcome Video
-            </Link>
+            <ButtonLink to="/profile" size="lg">Set Up Your Child&apos;s Routine</ButtonLink>
+            <ButtonLink to="/" size="lg" variant="secondary">Watch Welcome Video</ButtonLink>
           </div>
         </div>
       </section>
@@ -178,26 +164,7 @@ export default function RoutineGuidePage({ variant }: { variant: GuideVariant })
             ))}
           </div>
         </section>
-
-        <footer className="home-footer">
-          <div className="home-footer-brand">
-            <img className="brand-mark" src="/logo.png?v=9e729603" alt="" aria-hidden="true" />
-            <span>KidoCoach — Daily Routine App for Kids</span>
-          </div>
-          <nav className="home-footer-links" aria-label="Footer navigation">
-            <Link to="/">Home</Link>
-            <Link to="/morning-routine-for-kids">Morning Routines</Link>
-            <Link to="/bedtime-routine-for-kids">Bedtime Routines</Link>
-            <Link to="/visual-routine-schedule-for-kids">Visual Schedules</Link>
-            <Link to="/profile">Profile</Link>
-            <Link to="/terms">Terms</Link>
-            <Link to="/privacy">Privacy</Link>
-            <button type="button" className="footer-link-btn" onClick={openPrivacyChoices}>
-              Privacy Choices
-            </button>
-          </nav>
-        </footer>
       </section>
-    </main>
+    </PageShell>
   );
 }

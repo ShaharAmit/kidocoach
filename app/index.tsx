@@ -27,6 +27,7 @@ import { useActivityCloudImageUri } from '../utils/activityImages';
 import { useLocalDailyCompletion } from '../hooks/useLocalDailyCompletion';
 import { useUserRoutines } from '../hooks/useRoutine';
 import { useIsOnline } from '../hooks/useIsOnline';
+import { useFamily } from '../hooks/useFamily';
 import {
   isSegmentWarmed,
   scheduleBackgroundPrefetch,
@@ -39,7 +40,8 @@ import { getHomeBootstrapSnapshot } from '../services/homeBootstrap';
 import { setHomeViewMode } from '../services/homeViewState';
 import { getChildProfile } from '../services/profile';
 import { flushPendingStepStars, queueRoutineStepStars } from '../services/stars';
-import { Routine } from '../types';
+import { ChildProfile, Routine } from '../types';
+import { PRIMARY_CHILD_ID, childIdOf, parseRoutineId } from '../utils/children';
 import { getCurrentSegment, isMorningTime } from '../utils/timeOfDay';
 import { getTodayISO } from '../utils/date';
 import {
@@ -73,12 +75,43 @@ function pickPrimaryRoutine(
 
 const roundedFontBold = ROUNDED_FONT;
 
+type SegmentFlags = Record<'morning' | 'evening', boolean>;
+/** Trophies already shown this app session, per child, so switching children doesn't replay them. */
+const sessionTrophies = new Map<string, { date: string; shown: SegmentFlags }>();
+
 export default function IndexRoute() {
   if (!isBootComplete()) return <Redirect href="/loading" />;
-  return <HomeScreen />;
+  return <ActiveChildHome />;
 }
 
-function HomeScreen() {
+/** Remounts Home for the child being viewed, so no progress or player state leaks between children. */
+function ActiveChildHome() {
+  const { children, activeChildId, loading } = useFamily();
+  if (loading) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" color="#5F8F86" />
+      </View>
+    );
+  }
+  return (
+    <HomeScreen
+      key={activeChildId ?? 'family'}
+      familyChildren={children}
+      activeChildId={activeChildId}
+    />
+  );
+}
+
+function HomeScreen({ familyChildren, activeChildId }: {
+  familyChildren: ChildProfile[];
+  activeChildId: string | null;
+}) {
+  const childKey = activeChildId ?? PRIMARY_CHILD_ID;
+  // Children are switched only in Settings (behind the parental gate); Home just says whose day it is.
+  const viewedChildName = familyChildren.length > 1
+    ? familyChildren.find((child) => childIdOf(child) === childKey)?.childName
+    : undefined;
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const [userId, setUserId] = useState('');
@@ -113,9 +146,9 @@ function HomeScreen() {
   // Re-render when the cloud catalog or downloaded cloud artwork changes.
   useActivityCatalogRevision();
   const getCloudImageUri = useActivityCloudImageUri();
-  const [trophyShownThisSession, setTrophyShownThisSession] = useState<Record<'morning' | 'evening', boolean>>({
-    morning: false,
-    evening: false,
+  const [trophyShownThisSession, setTrophyShownThisSession] = useState<SegmentFlags>(() => {
+    const remembered = sessionTrophies.get(childKey);
+    return remembered?.date === getTodayISO() ? remembered.shown : { morning: false, evening: false };
   });
 
   const { routines, loading, error } = useUserRoutines(userId);
@@ -134,9 +167,17 @@ function HomeScreen() {
     return Array.from(byId.values());
   }, [bootstrapSnapshot, routines]);
 
+  // Only the child being viewed is on screen; the other children's routines still prefetch.
+  const childRoutines = useMemo(
+    () => activeChildId === null
+      ? mergedRoutines
+      : mergedRoutines.filter((routine) => (routine.childId ?? parseRoutineId(routine.id).childId) === activeChildId),
+    [mergedRoutines, activeChildId]
+  );
+
   const primaryRoutine = useMemo(
-    () => pickPrimaryRoutine(mergedRoutines, segment),
-    [mergedRoutines, segment]
+    () => pickPrimaryRoutine(childRoutines, segment),
+    [childRoutines, segment]
   );
   const initialCompletion = primaryRoutine
     ? bootstrapSnapshot?.completions[primaryRoutine.id] ?? null
@@ -326,8 +367,13 @@ function HomeScreen() {
   // Routine edits (here or on another device) re-plan background downloads; duplicate work
   // collapses in the queue and up-to-date files cost only a stat.
   useEffect(() => {
-    if (mergedRoutines.length > 0) scheduleBackgroundPrefetch(mergedRoutines);
-  }, [mergedRoutines]);
+    if (mergedRoutines.length === 0) return;
+    // The child on screen goes first in the download queue.
+    scheduleBackgroundPrefetch([
+      ...childRoutines,
+      ...mergedRoutines.filter((routine) => !childRoutines.includes(routine)),
+    ]);
+  }, [mergedRoutines, childRoutines]);
 
   const assetsReady = Boolean(primaryRoutine) && (
     isSegmentWarmed(primaryRoutine!.id, segment) || preparedSegmentKey === `${primaryRoutine!.id}:${segment}`
@@ -351,8 +397,13 @@ function HomeScreen() {
 
   // Reset the trophy guard when a new day starts while this screen remains mounted.
   useEffect(() => {
+    if (sessionTrophies.get(childKey)?.date === activeDate) return;
     setTrophyShownThisSession({ morning: false, evening: false });
-  }, [activeDate]);
+  }, [activeDate, childKey]);
+
+  useEffect(() => {
+    sessionTrophies.set(childKey, { date: activeDate, shown: trophyShownThisSession });
+  }, [activeDate, childKey, trophyShownThisSession]);
 
   const allScopedDone = useMemo(() => {
     if (visibleStepIds.length === 0) return false;
@@ -391,6 +442,7 @@ function HomeScreen() {
       try {
         await queueRoutineStepStars({
           userId,
+          childId: childKey === PRIMARY_CHILD_ID ? undefined : childKey,
           routineId: primaryRoutine.id,
           date: getTodayISO(),
           segment,
@@ -413,6 +465,7 @@ function HomeScreen() {
     segment,
     currentStepIndex,
     userId,
+    childKey,
   ]);
 
 
@@ -477,6 +530,15 @@ function HomeScreen() {
 
           <SafeAreaView style={styles.safeContent} edges={['bottom']}>
            <View style={styles.activitiesHeader}>
+             {viewedChildName ? (
+               <Text
+                 numberOfLines={1}
+                 accessibilityLabel={`${viewedChildName}'s routines`}
+                 style={[styles.childName, isEvening && styles.childNameEvening]}
+               >
+                 {viewedChildName}
+               </Text>
+             ) : null}
              <Text style={[styles.activitiesProgress, !isEvening && styles.activitiesProgressMorning]}>
                {completedCount} / {visibleStepIndexes.length}
              </Text>
@@ -733,6 +795,17 @@ const styles = StyleSheet.create({
   },
   activitiesProgressMorning: {
     color: '#4E73A0',
+  },
+  childName: {
+    // Leaves room for the sun/moon that floats over the top-right corner.
+    maxWidth: '72%',
+    fontSize: fs(15),
+    fontWeight: '700',
+    color: '#1E7B7B',
+    paddingVertical: vs(2),
+  },
+  childNameEvening: {
+    color: '#E6ECFF',
   },
   prepBadge: {
     marginTop: vs(8),

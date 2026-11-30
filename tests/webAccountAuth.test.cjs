@@ -146,6 +146,7 @@ function profileHarness() {
     'firebase/auth': { getAdditionalUserInfo: () => null },
     '../services/firebase': { auth: { currentUser: null } },
     './ProviderSignInButton': { default: 'provider-button' },
+    './ui': { Button: 'button', Card: 'section', Field: 'label', Notice: 'p' },
     '../services/analytics': { trackEvent() {}, setAnalyticsUserProperties() {} },
     '../services/referral': { readReferral: () => null },
     '../services/accountAuth': {

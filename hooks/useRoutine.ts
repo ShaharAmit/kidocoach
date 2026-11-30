@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import {
-  collection,
   deleteDoc,
   doc,
   getDoc,
@@ -11,140 +10,31 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../services/firebase';
+import { childCollection, childDoc } from '../services/childPaths';
 import { defaultDurationMinutes, resolveDurationMode, starsForStep } from '../constants/activities';
-import { ActivityKey, ActivityStep, ChildProfile, DurationMode, Routine } from '../types';
+import { Routine } from '../types';
 import { getHomeBootstrapSnapshot } from '../services/homeBootstrap';
 import { cacheRoutine, cacheRoutines } from '../services/routineLocalCache';
 import { isMorningTime } from '../utils/timeOfDay';
+import { PRIMARY_CHILD_ID, RoutineSegment, parseRoutineId, routineIdFor } from '../utils/children';
+import {
+  ActivityDoc, RoutineChild, RoutineMeta, composeRoutine, isRoutineDocFor, normalizeActivityDocs,
+  normalizeRoutineMeta, routineChildrenFromUserDoc,
+} from '../utils/routineDocs';
 
-type UserRoutineProfile = {
-  childName: string;
-  childAge?: number;
-  tone?: ChildProfile['tone'];
-  voice?: ChildProfile['voice'];
-  avatarId?: string;
-};
-
-type RoutineMeta = {
-  id: string;
-  scheduledTime: string;
-  notificationId?: string;
-};
-
-type ActivityDoc = {
-  id: string;
-  activityKey: ActivityKey;
-  order: number;
-  time: string;
-  durationMinutes: number;
-  durationMode: DurationMode;
-  stars: number;
-};
-
-function normalizeUserRoutineProfile(raw: Record<string, unknown> | null): UserRoutineProfile | null {
-  if (!raw) return null;
-  const childName = typeof raw.childName === 'string' ? raw.childName.trim() : '';
-  if (!childName) return null;
-
-  const age = typeof raw.age === 'number' ? raw.age : undefined;
-  const tone = raw.tone === 'cheerful' || raw.tone === 'encouraging' || raw.tone === 'calm'
-    ? raw.tone
-    : undefined;
-  const voice = raw.voice === 'woman' || raw.voice === 'man' ? raw.voice : undefined;
-  const avatarId = typeof raw.avatarId === 'string' && raw.avatarId.trim().length > 0
-    ? raw.avatarId
-    : undefined;
-
-  return {
-    childName,
-    childAge: age,
-    tone,
-    voice,
-    avatarId,
-  };
-}
-
-function normalizeRoutineMeta(id: string, raw: Record<string, unknown>): RoutineMeta {
-  const scheduledTime = typeof raw.scheduledTime === 'string' ? raw.scheduledTime : '08:00';
-  const notificationId = typeof raw.notificationId === 'string' ? raw.notificationId : undefined;
-  return { id, scheduledTime, notificationId };
-}
-
-function normalizeActivityDocs(
-  docs: Array<{ id: string; data: Record<string, unknown> }>
-): ActivityDoc[] {
-  return docs
-    .map((entry, index) => {
-      const activityKey = entry.data.activityKey;
-      const orderRaw = entry.data.order;
-      const timeRaw = entry.data.time;
-      if (typeof activityKey !== 'string') return null;
-      if (typeof timeRaw !== 'string') return null;
-
-      return {
-        id: entry.id,
-        activityKey: activityKey as ActivityKey,
-        order: typeof orderRaw === 'number' ? orderRaw : index,
-        time: timeRaw,
-        durationMinutes: typeof entry.data.durationMinutes === 'number' &&
-          Number.isInteger(entry.data.durationMinutes * 4) && entry.data.durationMinutes >= 0.25 && entry.data.durationMinutes <= 180
-          ? entry.data.durationMinutes : defaultDurationMinutes(activityKey as ActivityKey),
-        durationMode: resolveDurationMode(
-          activityKey as ActivityKey,
-          entry.data.durationMode,
-          typeof entry.data.durationMinutes === 'number' ? entry.data.durationMinutes : undefined
-        ),
-        stars: Number.isInteger(entry.data.stars) && (entry.data.stars as number) >= 0 && (entry.data.stars as number) <= 2
-          ? entry.data.stars as number : starsForStep([activityKey as ActivityKey]),
-      };
-    })
-    .filter((item): item is ActivityDoc => Boolean(item))
-    .sort((a, b) => a.order - b.order);
-}
-
-function composeRoutine(
-  userId: string,
-  meta: RoutineMeta,
-  activities: ActivityDoc[],
-  userProfile: UserRoutineProfile | null
-): Routine {
-  const activityStack: ActivityStep[] = activities.map((item) => [item.activityKey]);
-  const stepIds = activities.map((item) => item.id);
-  const stepTimes = activities.map((item) => item.time);
-  const stepDurations = activities.map((item) => item.durationMinutes);
-  const stepDurationModes = activities.map((item) => item.durationMode);
-  const stepStars = activities.map((item) => item.stars);
-  const scheduledTime = meta.scheduledTime || stepTimes[0] || '08:00';
-
-  return {
-    id: meta.id,
-    userId,
-    childName: userProfile?.childName ?? '',
-    childAge: userProfile?.childAge,
-    avatarId: userProfile?.avatarId ?? 'becky',
-    scheduledTime,
-    activityStack,
-    stepIds,
-    stepTimes,
-    stepDurations,
-    stepDurationModes,
-    stepStars,
-    tone: userProfile?.tone,
-    voice: userProfile?.voice,
-    notificationId: meta.notificationId,
-  };
-}
-
-function inferRoutineId(routine: Routine): 'morning' | 'evening' {
-  if (routine.id === 'morning' || routine.id === 'evening') {
-    return routine.id;
-  }
+function inferSegment(routine: Routine): RoutineSegment {
+  const { docId } = parseRoutineId(routine.id);
+  if (docId === 'morning' || docId === 'evening') return docId;
   const anchorTime = routine.stepTimes?.[0] ?? routine.scheduledTime;
   return isMorningTime(anchorTime) ? 'morning' : 'evening';
 }
 
+function routineChildId(routine: Routine): string {
+  return routine.childId ?? parseRoutineId(routine.id).childId;
+}
+
 /**
- * Subscribe to a single routine document by ID.
+ * Subscribe to a single routine by its app id (`morning`, `{childId}_evening`, ...).
  * Returns the routine and a loading flag.
  */
 export function useRoutine(routineId: string, userId: string) {
@@ -155,7 +45,8 @@ export function useRoutine(routineId: string, userId: string) {
   useEffect(() => {
     if (!routineId || !userId) return;
 
-    let latestUserProfile: UserRoutineProfile | null = null;
+    const { childId, docId } = parseRoutineId(routineId);
+    let latestChild: RoutineChild | null = null;
     let latestMeta: RoutineMeta | null = null;
     let latestActivities: ActivityDoc[] = [];
     let userReady = false;
@@ -169,7 +60,11 @@ export function useRoutine(routineId: string, userId: string) {
         setLoading(false);
         return;
       }
-      setRoutine(composeRoutine(userId, latestMeta, latestActivities, latestUserProfile));
+      setRoutine(composeRoutine(userId, childId, latestMeta, latestActivities, latestChild));
+      setLoading(false);
+    };
+    const fail = (err: Error) => {
+      setError(err);
       setLoading(false);
     };
 
@@ -178,21 +73,15 @@ export function useRoutine(routineId: string, userId: string) {
       { includeMetadataChanges: true },
       (snap) => {
         if (snap.metadata.fromCache) return;
-        latestUserProfile = snap.exists()
-          ? normalizeUserRoutineProfile(snap.data() as Record<string, unknown>)
-          : null;
+        latestChild = routineChildrenFromUserDoc(snap.exists() ? snap.data() : null).get(childId) ?? null;
         userReady = true;
         emit();
       },
-      (err) => {
-        setError(err);
-        setLoading(false);
-      }
+      fail
     );
 
-    const routineRef = doc(db, 'users', userId, 'routines', routineId);
     const unsubscribeRoutine = onSnapshot(
-      routineRef,
+      childDoc(userId, childId, 'routines', docId),
       (snap) => {
         latestMeta = snap.exists()
           ? normalizeRoutineMeta(snap.id, snap.data() as Record<string, unknown>)
@@ -200,14 +89,11 @@ export function useRoutine(routineId: string, userId: string) {
         routineReady = true;
         emit();
       },
-      (err) => {
-        setError(err);
-        setLoading(false);
-      }
+      fail
     );
 
     const unsubscribeActivities = onSnapshot(
-      collection(db, 'users', userId, 'routines', routineId, 'activities'),
+      childCollection(userId, childId, 'routines', docId, 'activities'),
       (snap) => {
         latestActivities = normalizeActivityDocs(
           snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }))
@@ -215,10 +101,7 @@ export function useRoutine(routineId: string, userId: string) {
         activitiesReady = true;
         emit();
       },
-      (err) => {
-        setError(err);
-        setLoading(false);
-      }
+      fail
     );
 
     return () => {
@@ -231,8 +114,84 @@ export function useRoutine(routineId: string, userId: string) {
   return { routine, loading, error };
 }
 
+type ChildRoutinesSubscription = {
+  isReady: () => boolean;
+  routines: (child: RoutineChild | undefined) => Routine[];
+  unsubscribe: () => void;
+};
+
+/** Live routines (with their activities) of one child. */
+function subscribeChildRoutines(
+  userId: string,
+  childId: string,
+  onChange: () => void,
+  onError: (err: Error) => void
+): ChildRoutinesSubscription {
+  const metaById = new Map<string, RoutineMeta>();
+  const activitiesById = new Map<string, ActivityDoc[]>();
+  const activityUnsubs = new Map<string, () => void>();
+  let routinesReady = false;
+
+  const unsubscribeRoutines = onSnapshot(
+    childCollection(userId, childId, 'routines'),
+    { includeMetadataChanges: true },
+    (snap) => {
+      if (snap.metadata.fromCache) return;
+      const nextIds = new Set<string>();
+
+      snap.docs.forEach((d) => {
+        if (!isRoutineDocFor(childId, d.id)) return;
+        nextIds.add(d.id);
+        metaById.set(d.id, normalizeRoutineMeta(d.id, d.data() as Record<string, unknown>));
+
+        if (!activityUnsubs.has(d.id)) {
+          const unsub = onSnapshot(
+            childCollection(userId, childId, 'routines', d.id, 'activities'),
+            { includeMetadataChanges: true },
+            (activitySnap) => {
+              if (activitySnap.metadata.fromCache) return;
+              activitiesById.set(
+                d.id,
+                normalizeActivityDocs(
+                  activitySnap.docs.map((a) => ({ id: a.id, data: a.data() as Record<string, unknown> }))
+                )
+              );
+              onChange();
+            },
+            onError
+          );
+          activityUnsubs.set(d.id, unsub);
+        }
+      });
+
+      Array.from(metaById.keys()).forEach((id) => {
+        if (nextIds.has(id)) return;
+        metaById.delete(id);
+        activitiesById.delete(id);
+        activityUnsubs.get(id)?.();
+        activityUnsubs.delete(id);
+      });
+
+      routinesReady = true;
+      onChange();
+    },
+    onError
+  );
+
+  return {
+    isReady: () => routinesReady && Array.from(metaById.keys()).every((id) => activitiesById.has(id)),
+    routines: (child) => Array.from(metaById.values()).map((meta) =>
+      composeRoutine(userId, childId, meta, activitiesById.get(meta.id) ?? [], child)),
+    unsubscribe: () => {
+      unsubscribeRoutines();
+      Array.from(activityUnsubs.values()).forEach((unsub) => unsub());
+    },
+  };
+}
+
 /**
- * Subscribe to all routines for a given user ID.
+ * Subscribe to the routines of every child of a user. Each routine carries its `childId`
+ * (absent for the primary child); screens filter by the child being viewed.
  */
 export function useUserRoutines(userId: string) {
   const [routines, setRoutines] = useState<Routine[]>([]);
@@ -254,19 +213,19 @@ export function useUserRoutines(userId: string) {
       setLoading(true);
     }
 
-    let latestUserProfile: UserRoutineProfile | null = null;
-    const metaById = new Map<string, RoutineMeta>();
-    const activitiesById = new Map<string, ActivityDoc[]>();
-    const activityUnsubs = new Map<string, () => void>();
-    let routinesReady = false;
+    let children = new Map<string, RoutineChild>();
+    const subscriptions = new Map<string, ChildRoutinesSubscription>();
     let userReady = false;
 
+    const fail = (err: Error) => {
+      setError(err);
+      setLoading(false);
+    };
+
     const emit = () => {
-      if (!routinesReady || !userReady || Array.from(metaById.keys()).some((id) => !activitiesById.has(id))) return;
-      const data = Array.from(metaById.values())
-        .map((meta) =>
-          composeRoutine(userId, meta, activitiesById.get(meta.id) ?? [], latestUserProfile)
-        )
+      if (!userReady || Array.from(subscriptions.values()).some((sub) => !sub.isReady())) return;
+      const data = Array.from(subscriptions.entries())
+        .flatMap(([childId, sub]) => sub.routines(children.get(childId)))
         .sort((a, b) => a.id.localeCompare(b.id));
       setRoutines(data);
       setLoading(false);
@@ -275,79 +234,32 @@ export function useUserRoutines(userId: string) {
       });
     };
 
+    // The primary child's routines never wait for the user doc.
+    subscriptions.set(PRIMARY_CHILD_ID, subscribeChildRoutines(userId, PRIMARY_CHILD_ID, emit, fail));
+
     const unsubscribeUser = onSnapshot(
       doc(db, 'users', userId),
       (snap) => {
-        latestUserProfile = snap.exists()
-          ? normalizeUserRoutineProfile(snap.data() as Record<string, unknown>)
-          : null;
+        children = routineChildrenFromUserDoc(snap.exists() ? snap.data() : null);
+        for (const childId of children.keys()) {
+          if (!subscriptions.has(childId)) {
+            subscriptions.set(childId, subscribeChildRoutines(userId, childId, emit, fail));
+          }
+        }
+        for (const [childId, sub] of Array.from(subscriptions.entries())) {
+          if (childId === PRIMARY_CHILD_ID || children.has(childId)) continue;
+          sub.unsubscribe();
+          subscriptions.delete(childId);
+        }
         userReady = true;
         emit();
       },
-      (err) => {
-        setError(err);
-        setLoading(false);
-      }
-    );
-
-    const unsubscribeRoutines = onSnapshot(
-      collection(db, 'users', userId, 'routines'),
-      { includeMetadataChanges: true },
-      (snap) => {
-        if (snap.metadata.fromCache) return;
-        const nextIds = new Set<string>();
-
-        snap.docs.forEach((d) => {
-          nextIds.add(d.id);
-          metaById.set(d.id, normalizeRoutineMeta(d.id, d.data() as Record<string, unknown>));
-
-          if (!activityUnsubs.has(d.id)) {
-            const unsub = onSnapshot(
-              collection(db, 'users', userId, 'routines', d.id, 'activities'),
-              { includeMetadataChanges: true },
-              (activitySnap) => {
-                if (activitySnap.metadata.fromCache) return;
-                activitiesById.set(
-                  d.id,
-                  normalizeActivityDocs(
-                    activitySnap.docs.map((a) => ({ id: a.id, data: a.data() as Record<string, unknown> }))
-                  )
-                );
-                emit();
-              },
-              (err) => {
-                setError(err);
-                setLoading(false);
-              }
-            );
-            activityUnsubs.set(d.id, unsub);
-          }
-        });
-
-        Array.from(metaById.keys()).forEach((id) => {
-          if (nextIds.has(id)) return;
-          metaById.delete(id);
-          activitiesById.delete(id);
-          const unsub = activityUnsubs.get(id);
-          if (unsub) {
-            unsub();
-            activityUnsubs.delete(id);
-          }
-        });
-
-        routinesReady = true;
-        emit();
-      },
-      (err) => {
-        setError(err);
-        setLoading(false);
-      }
+      fail
     );
 
     return () => {
       unsubscribeUser();
-      unsubscribeRoutines();
-      Array.from(activityUnsubs.values()).forEach((unsub) => unsub());
+      Array.from(subscriptions.values()).forEach((sub) => sub.unsubscribe());
     };
   }, [userId]);
 
@@ -355,7 +267,7 @@ export function useUserRoutines(userId: string) {
 }
 
 /**
- * Save or update a routine in Firestore under fixed IDs: morning/evening.
+ * Save or update a routine in Firestore under the fixed IDs morning/evening of its child.
  * Activities are stored as one document per step in `activities`.
  */
 export async function saveRoutine(routine: Routine): Promise<void> {
@@ -363,10 +275,12 @@ export async function saveRoutine(routine: Routine): Promise<void> {
     throw new Error('Cannot save routine without userId.');
   }
 
-  const routineId = inferRoutineId(routine);
-  const routineRef = doc(db, 'users', routine.userId, 'routines', routineId);
-  const activitiesRef = collection(db, 'users', routine.userId, 'routines', routineId, 'activities');
-  const existingActivities = await getDocs(activitiesRef);
+  const childId = routineChildId(routine);
+  const segment = inferSegment(routine);
+  const routineRef = childDoc(routine.userId, childId, 'routines', segment);
+  const existingActivities = await getDocs(
+    childCollection(routine.userId, childId, 'routines', segment, 'activities')
+  );
 
   const batch = writeBatch(db);
   existingActivities.docs.forEach((activityDoc) => {
@@ -381,8 +295,7 @@ export async function saveRoutine(routine: Routine): Promise<void> {
     const stepId = typeof stepIds[index] === 'string' && stepIds[index].length > 0
       ? stepIds[index]
       : `step_${index}`;
-    const activityRef = doc(db, 'users', routine.userId, 'routines', routineId, 'activities', stepId);
-    batch.set(activityRef, {
+    batch.set(childDoc(routine.userId, childId, 'routines', segment, 'activities', stepId), {
       activityKey,
       order: index,
       time: stepTimes[index] ?? routine.scheduledTime,
@@ -406,7 +319,8 @@ export async function saveRoutine(routine: Routine): Promise<void> {
 
   await cacheRoutine({
     ...routine,
-    id: routineId,
+    id: routineIdFor(childId, segment),
+    ...(childId === PRIMARY_CHILD_ID ? {} : { childId }),
     stepIds: routine.activityStack.map((_, index) => stepIds[index] ?? `step_${index}`),
     stepTimes: routine.activityStack.map((_, index) => stepTimes[index] ?? routine.scheduledTime),
     stepDurations: routine.activityStack.map((step, index) =>
@@ -423,12 +337,12 @@ export async function saveRoutineIfMissing(routine: Routine): Promise<boolean> {
   if (!routine.userId) {
     throw new Error('Cannot save routine without userId.');
   }
-  const routineId = inferRoutineId(routine);
-  const routineRef = doc(db, 'users', routine.userId, 'routines', routineId);
-  const existing = await getDoc(routineRef);
+  const childId = routineChildId(routine);
+  const segment = inferSegment(routine);
+  const existing = await getDoc(childDoc(routine.userId, childId, 'routines', segment));
   if (existing.exists()) return false;
 
-  await saveRoutine({ ...routine, id: routineId });
+  await saveRoutine({ ...routine, id: routineIdFor(childId, segment) });
   return true;
 }
 
@@ -440,12 +354,13 @@ export async function updateNotificationId(
   routineId: string,
   notificationId: string
 ): Promise<void> {
-  await updateDoc(doc(db, 'users', userId, 'routines', routineId), { notificationId });
+  const { childId, docId } = parseRoutineId(routineId);
+  await updateDoc(childDoc(userId, childId, 'routines', docId), { notificationId });
 }
 
 export async function deleteRoutine(userId: string, routineId: string): Promise<void> {
-  const activitiesRef = collection(db, 'users', userId, 'routines', routineId, 'activities');
-  const activityDocs = await getDocs(activitiesRef);
+  const { childId, docId } = parseRoutineId(routineId);
+  const activityDocs = await getDocs(childCollection(userId, childId, 'routines', docId, 'activities'));
   await Promise.all(activityDocs.docs.map((d) => deleteDoc(d.ref)));
-  await deleteDoc(doc(db, 'users', userId, 'routines', routineId));
+  await deleteDoc(childDoc(userId, childId, 'routines', docId));
 }
