@@ -21,6 +21,9 @@ import { identifyUser, setAnalyticsUserProperties, trackEvent } from '../service
 import type { ChildProfile } from '../../../types';
 import '../styles/subscribe.css';
 
+// Web checkout is hidden for now; flip to true to show the subscription/payment card again.
+const SHOW_WEB_PAYMENTS = false;
+
 function messageFor(error: unknown): string {
   const authMessage = getAuthErrorMessage(error);
   if (authMessage) return authMessage;
@@ -111,7 +114,7 @@ export default function ProfilePage() {
   }
 
   useEffect(() => {
-    if (!user || user.isAnonymous || !profile) return;
+    if (!SHOW_WEB_PAYMENTS || !user || user.isAnonymous || !profile) return;
     void refresh(user.uid);
     const onFocus = () => {
       if (!actionInFlight.current && document.visibilityState === 'visible') void refresh(user.uid);
@@ -202,9 +205,9 @@ export default function ProfilePage() {
   );
   return (
     <PageShell>
-      <PageHead title="Your profile" lead={signedIn
-        ? 'Manage your family account and subscription.'
-        : 'Sign in to manage your family account and subscription.'} />
+      <PageHead title="Your profile" lead={SHOW_WEB_PAYMENTS
+        ? (signedIn ? 'Manage your family account and subscription.' : 'Sign in to manage your family account and subscription.')
+        : (signedIn ? 'Manage your family account.' : 'Sign in to manage your family account.')} />
       {!authReady ? <Loading label="Loading your account..." /> : !signedIn || !user ? (
         <>
           <SignInCard />
@@ -235,7 +238,7 @@ export default function ProfilePage() {
                 </ul>
                 <p className="fineprint">Your questionnaire and routines sync to the mobile app with this same account.</p>
               </Card>
-              <Card aria-labelledby="plan-heading">
+              {SHOW_WEB_PAYMENTS && <Card aria-labelledby="plan-heading">
                 {loading && !access ? <Loading label="Checking subscription..." /> : active ? (
                   <>
                     <div className="card-head">
@@ -321,15 +324,15 @@ export default function ProfilePage() {
                     Refresh subscription status
                   </Button>
                 </div>
-              </Card>
+              </Card>}
             </>
           )}
           <PartnerPanel uid={user.uid} defaultEmail={user.email ?? ''} />
         </>
       )}
-      {!(signedIn && profile) && notice}
-      <p className="fineprint">Web coupons apply to web checkout only, not App Store or Google Play purchases.
-        Already subscribed elsewhere? Sign in instead of buying again.</p>
+      {!(SHOW_WEB_PAYMENTS && signedIn && profile) && notice}
+      {SHOW_WEB_PAYMENTS && <p className="fineprint">Web coupons apply to web checkout only, not App Store or Google Play purchases.
+        Already subscribed elsewhere? Sign in instead of buying again.</p>}
     </PageShell>
   );
 }
