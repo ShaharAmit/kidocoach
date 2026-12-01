@@ -54,17 +54,18 @@ python3 $M add --id feed_dog --title "Feed the Dog" --prompt Encouraging \
 - Batch or translated clips: `node .github/skills/activity-media-pipeline/scripts/tts.js --id KEY --lang he --part p2 --out …/he/part2.wav [--slow]` reads the manifest and sends the runtime's exact request (needs `gcloud auth application-default login`). The style stays in English for every language.
 - You can't hear the clip, so transcribe it (`faster_whisper`, `language=<lang>`, in the captions venv) and diff it against the script. A misread word → new take; misread twice → reword the line in the manifest. Keep unused takes in `takes/`.
 
-## Step 2: Render (HeyGen, **sequentially**)
+## Step 2: Render (HeyGen Avatar 6 Turbo)
 
 1. Upload each WAV as an asset (create upload → PUT bytes → complete).
-2. `create_video_from_avatar` for Part 1:
+2. `create_video_from_avatar` (or `create_video_batch` for many) for Part 1:
    - `avatarId: 6a9c3f4eaab4239be0bab3ee340fa6e5` (Becky gesture avatar)
-   - `audioAssetId: <part1 asset>`, `engine: {type: "avatar_v"}`
+   - `audioAssetId: <part1 asset>`, `engine: {type: "heygen-avatar-6-turbo"}` (the MCP no longer accepts `avatar_v`)
    - `aspectRatio: "9:16"`, `resolution: "1080p"`, `background: {type: "color", value: "#f6f6fc"}`
-   - **No** `motionPrompt`, **no** `expressiveness`. Never use a HeyGen script or voice.
-3. Wait for completion, download it, then **immediately** copy it to `takes/part1_v{N}_avatar_v_{outcome}.mp4`. Extract the last frame:
-   `ffmpeg -sseof -0.1 -i part1.mp4 -update 1 -frames:v 1 part1_last_frame.png`
-4. Render Part 2 the same way, with `caption: {file_format: "srt"}`. Back it up to `takes/`.
+   - `motionPrompt` exactly as in `docs/TTS_HEYGEN_PIPELINE.md` → *Current engine* (Part 1: static camera, eyes open, hands down, ends still). Never use a HeyGen script or voice.
+3. Wait for completion, download it, then **immediately** copy it to `takes/part1_v{N}_avatar6turbo.mp4`. Extract the last frame:
+   `ffmpeg -sseof -0.1 -i part1_render.mp4 -update 1 -frames:v 1 part1_last_frame.png`
+4. Render Part 2 the same way with the Part 2 `motionPrompt` (gentle open-hand gestures, hands lower at the end) and `caption: {file_format: "srt"}`. Back it up to `takes/`. Parts may render in parallel.
+5. Turbo trims trailing silence: in Step 4, mux the original `part{1,2}.wav` back in, pad with `tpad=stop_mode=clone` and trim to the WAV length.
 
 **Never use:**
 - Avatar IV (the default when `engine` is omitted, and also `create_video_from_image`): closed eyes, invented gloves/props.
@@ -72,7 +73,7 @@ python3 $M add --id feed_dog --title "Feed the Dog" --prompt Encouraging \
 - Avatar III: almost no motion.
 - The old look `976f0236235e4a1fb4f3875f2c297071`: no hand gestures.
 
-Don't animate Part 1's closing frame. It's only the seam reference. For a new gesture avatar, run `create_photo_avatar` via the API on a 720×1280 mid-torso still and wait for `completed` (~10 min). Web-app photo avatars are rejected for avatar_v.
+Don't animate Part 1's closing frame. It's only the seam reference. For a new gesture avatar, run `create_photo_avatar` via the API on a 720×1280 mid-torso still and wait for `completed` (~10 min). Web-app photo avatars were rejected for avatar_v.
 
 ## Step 3: QA (reject and re-render on any failure)
 
@@ -84,17 +85,21 @@ Don't animate Part 1's closing frame. It's only the seam reference. For a new ge
 View the generated sheets (`<render>_qa/full.png`, `hands_N.png`, `first.png`) and check:
 - Eyes are open on frame 1. Outfit, hair, framing and background are unchanged. No text.
 - Hands are bare and empty in every 0.5 s hands sheet. Accessories often last only 2–3 s.
-- Seam SSIM ≥ 0.8, or a side-by-side visual check shows only a gesturing hand differs.
+- Seam SSIM ≥ 0.72 (Turbo) plus a side-by-side check (Part 1 first | Part 1 last | Part 2 first). Part 1 must not end zoomed in, tilted or with half-closed eyes; re-render Part 1 if it does.
 - Lips follow the audio (spot-check with sound).
 
-Name rejected takes with the reason: `_gloves`, `_watch`, `_closed_eyes`, `_no_gestures`.
+Name rejected takes with the reason: `_gloves`, `_watch`, `_closed_eyes`, `_zoom_tilt`, `_no_gestures`.
 
 ## Step 4: Transcode to the published spec
 
 ```bash
 for p in part1 part2; do
-  ffmpeg -y -i ${p}_render.mp4 -vf "scale=720:1280:flags=lanczos,fps=25" -c:v libx264 -profile:v high -pix_fmt yuv420p -crf 18 -preset slow \
-    -c:a aac -ar 48000 -ac 2 -b:a 160k -movflags +faststart $p.mp4
+  wd=$(ffprobe -v error -show_entries format=duration -of csv=p=0 $p.wav)
+  vd=$(ffprobe -v error -show_entries format=duration -of csv=p=0 ${p}_render.mp4)
+  pad=$(python3 -c "print(max(0.0, $wd - $vd + 0.04))")   # Turbo trims trailing silence
+  ffmpeg -y -i ${p}_render.mp4 -i $p.wav -map 0:v -map 1:a \
+    -vf "tpad=stop_mode=clone:stop_duration=$pad,scale=720:1280:flags=lanczos,fps=25" -c:v libx264 -profile:v high -pix_fmt yuv420p -crf 18 -preset slow \
+    -c:a aac -ar 48000 -ac 2 -b:a 160k -t "$wd" -movflags +faststart $p.mp4
 done
 ffprobe -v error -show_entries format=duration -of csv=p=0 part1.mp4   # cue[0].end
 ```
@@ -131,8 +136,8 @@ Lists every activity × language: script, TTS, video, captions, `player.html`, a
 - [ ] TTS texts, caption script and catalog `part1` all come from the manifest, verbatim.
 - [ ] Part 1 text = `part1.text` with a sample name. Part 2 has no name.
 - [ ] Same TTS model and voice for both parts and the runtime.
-- [ ] Avatar V + Becky gesture avatar, our audio, eyes open, bare hands, no props, lips in sync.
-- [ ] Seam SSIM ≥ 0.8 (or visually justified).
+- [ ] Avatar 6 Turbo + motionPrompt on the Becky gesture avatar, our audio, eyes open, bare hands, no props, lips in sync.
+- [ ] Seam SSIM ≥ 0.72 and checked side by side.
 - [ ] Every take is in `takes/`.
 - [ ] 720×1280, 25 fps, H.264 High, AAC 48 kHz stereo, faststart.
 - [ ] Captions: `cues[0].end` = p1 duration, `{{name}}`, user-approved.

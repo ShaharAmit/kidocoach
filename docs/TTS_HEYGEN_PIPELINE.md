@@ -126,10 +126,32 @@ frame is the reference for Part 2's opening frame.
 Part 1 should end on a calm, near-still pose. When a child's greeting is longer
 than the original, the app extends Part 1 by holding its last ~100 ms.
 
-> **2026-12:** the HeyGen MCP tool no longer accepts `engine: avatar_v` (only Avatar III and
-> Avatar 6 Pro/Turbo). The `wake_up` Spanish and Hebrew samples were rendered on Avatar 6 with a
-> `motionPrompt` (see the Avatar 6 note below). The engine for the remaining translations is not
-> decided yet.
+### Current engine: Avatar 6 Turbo + motionPrompt (2026-12)
+
+The HeyGen MCP tool no longer accepts `engine: avatar_v` (only Avatar III and Avatar 6
+Pro/Turbo). Steps 2 and 4 above still apply, with these changes. Every Spanish and Hebrew video
+was rendered this way.
+
+- `engine: { type: "heygen-avatar-6-turbo" }` on the same avatar, with the same aspect ratio,
+  resolution and background. Pro (`heygen-avatar-6`) costs more credits; Turbo was approved
+  on the `wake_up` samples.
+- Part 1 `motionPrompt`: "Static locked camera, no zoom. She speaks warmly with a gentle smile,
+  eyes open, looking at the camera. Hands stay down, no hand gestures. She ends calm and still."
+- Part 2 `motionPrompt`: "Static locked camera, no zoom. She starts calm and still with her hands
+  down, eyes open, looking at the camera. While she speaks she smiles warmly and makes natural,
+  gentle open-hand gestures with bare empty hands. At the end her hands lower out of frame and
+  she stays still." Add `caption: { file_format: "srt" }`.
+- Many renders can run at once (`create_video_batch`); they don't have to be sequential.
+  Avatar 6 doesn't animate from Part 1's last frame, so the seam doesn't depend on the order.
+- **Mux the original WAV back in.** Turbo trims trailing silence, so replace the render's audio
+  with `part{1,2}.wav`, pad the video with `tpad=stop_mode=clone` to the WAV length and trim
+  with `-t <wav duration>` while transcoding (Step 5's spec).
+- **Seam:** Turbo Part 1 often pushes in or tilts in its last second despite "no zoom". Accept
+  SSIM ≥ 0.72 after a side-by-side check (Part 1 first frame | Part 1 last frame | Part 2 first
+  frame). Re-render Part 1 when the ending is zoomed or tilted, or the eyes are half closed
+  (about 1 in 6 renders). Name the rejected take `_zoom_tilt` / `_closed_eyes`.
+- An asset that fails with "audio asset not found" in a batch was stale; upload the WAV again
+  and render that item alone.
 
 ### Engines to avoid
 
