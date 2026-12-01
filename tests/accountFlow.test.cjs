@@ -50,7 +50,7 @@ function harness(extraMocks = {}) {
   const items = new Map();
   const secureItems = new Map([['parental_lock_v1', '{"userId":"guest","method":"none","updatedAt":1}']]);
   const auth = { currentUser: { uid: 'guest', isAnonymous: true }, authStateReady: async () => {} };
-  const state = { remote: null, remoteError: null, writes: [], cancelled: [], scheduled: [], links: [], calls: [] };
+  const state = { remote: null, remoteError: null, writes: [], cancelled: [], scheduled: [], links: [], calls: [], events: [] };
   const storage = {
     getItem: async (key) => items.get(key) ?? null,
     setItem: async (key, value) => { items.set(key, value); },
@@ -123,6 +123,10 @@ function harness(extraMocks = {}) {
       },
       signOut: async () => { auth.currentUser = null; },
       sendPasswordResetEmail: async (_auth, email) => { state.resetEmail = email; },
+    },
+    [path.join(root, 'services/language.ts')]: {
+      adoptCloudLanguage: async () => { state.events.push('language'); return state.languageNeedsRestart === true; },
+      restartForLanguage: async () => { state.events.push('restart'); },
     },
     ...extraMocks,
   };
@@ -208,6 +212,18 @@ test('account recovery clears shared completions and recreates device-local remi
   assert.equal(JSON.parse(items.get('child_profiles_v2')).userId, 'linked');
   assert.equal(state.scheduled[0].notificationId, undefined);
   assert.equal(state.writes.length, 0);
+});
+
+test('recovery on a new device adopts the family language before reminders, and restarts last', async () => {
+  const { load, auth, state } = harness();
+  auth.currentUser = { uid: 'linked', isAnonymous: false };
+  state.remote = { childProfile: {
+    ...family('linked'), activityStack: family().activityStack.map((activities) => ({ activities })),
+  } };
+  state.languageNeedsRestart = true;
+  assert.equal(await load('services/accountSession.ts').recoverSignedInFamily(), true);
+  assert.ok(state.scheduled.length > 0, 'reminders are scheduled before the restart');
+  assert.deepEqual(state.events, ['language', 'restart']);
 });
 
 test('offline same-account recovery preserves the usable local setup and reminders', async () => {

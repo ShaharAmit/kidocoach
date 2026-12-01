@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import Purchases, { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 import { auth, ensureAuth } from './firebase';
+import { t } from '../i18n';
 
 /**
  * RevenueCat public SDK keys. Unlike Google Cloud / Gemini keys, RevenueCat's SDK keys are
@@ -153,13 +154,13 @@ function identifyPurchasesUser(uid: string): Promise<CustomerInfo | null> {
 /** Throws when RevenueCat is unavailable so a purchase never lands on the wrong customer. */
 async function ensurePurchasesIdentity(): Promise<void> {
   await initPurchases();
-  if (!configured) throw new Error('The store is not available right now. Please try again later.');
+  if (!configured) throw new Error(t('services.storeUnavailable'));
   try {
     const { uid } = await ensureAuth();
     await identifyPurchasesUser(uid);
   } catch (err) {
     console.warn('[Purchases] Failed to identify RevenueCat customer:', err);
-    throw new Error('Could not reach the store. Check your connection and try again.');
+    throw new Error(t('services.storeUnreachable'));
   }
 }
 

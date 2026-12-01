@@ -43,6 +43,9 @@ import {
   BEDTIME_OPTIONS, HELP_OPTIONS, MASTERED_OPTIONS, MORNING_STUCK_OPTIONS, MOTIVATION_OPTIONS,
   SPEED_OPTIONS, WAKE_TIME_OPTIONS, toggleMulti, toneFromMotivation,
 } from '../../utils/questionnaire';
+import { useLanguage, useT } from '../../hooks/useT';
+import { getDateLocale, getLanguage, type TranslationKey } from '../../i18n';
+import { IS_RTL } from '../../utils/rtl';
 
 
 const DEFAULT_AVATAR_ID = 'becky';
@@ -52,10 +55,14 @@ const DEFAULT_BEDTIME = '20:00';
 
 const MIN_AGE = 2;
 const MAX_AGE = 12;
+const FORWARD_ARROW = IS_RTL ? '←' : '→';
+const NAME_SLOT = '\u0000';
 
 type Option<T extends string> = { key: T; label: string };
 
+/** "7:00 AM" in English; Spanish and Hebrew read times on the 24-hour clock ("07:00"). */
 function formatTime12h(time: string): string {
+  if (getLanguage() !== 'en') return time;
   const [hour, minute] = time.split(':').map(Number);
   const period = hour >= 12 ? 'PM' : 'AM';
   const displayHour = hour % 12 === 0 ? 12 : hour % 12;
@@ -72,6 +79,7 @@ function withCurrentTime(options: string[], current: string): string[] {
 const QUESTION_STEP_COUNT = 7;
 
 export default function QuestionnaireScreen() {
+  const t = useT();
   // `?child=new` adds another child (from Settings); otherwise this sets up or edits the child being viewed.
   const addingChild = useLocalSearchParams<{ child?: string }>().child === 'new';
   // Id given to the child being added, kept so a retry after a failed save updates it instead of adding a twin.
@@ -96,8 +104,8 @@ export default function QuestionnaireScreen() {
       getChildren()
         .then((children) => {
           if (!mounted || children.length < MAX_CHILDREN) return;
-          Alert.alert('Family is full', `You can add up to ${MAX_CHILDREN} children.`, [
-            { text: 'OK', onPress: () => router.replace('/settings') },
+          Alert.alert(t('onboarding.familyFullTitle'), t('onboarding.familyFullBody', { max: MAX_CHILDREN }), [
+            { text: t('common.ok'), onPress: () => router.replace('/settings') },
           ]);
         })
         .catch((err) => console.warn('[Questionnaire] failed to load the family:', err));
@@ -118,9 +126,9 @@ export default function QuestionnaireScreen() {
     return () => {
       mounted = false;
     };
-  }, [addingChild]);
+  }, [addingChild, t]);
 
-  const displayName = childName.trim() || 'your child';
+  const displayName = childName.trim() || t('onboarding.yourChildInline');
 
   const goBack = useCallback(() => {
     if (showFinal) {
@@ -163,7 +171,7 @@ export default function QuestionnaireScreen() {
       // Two children with one name can't be told apart in the child switcher or in reminders.
       const [children, current] = await Promise.all([getChildren(), getChildProfile()]);
       if (hasChildNamed(children, childName, addingChild ? newChildIdRef.current ?? undefined : current ? childIdOf(current) : undefined)) {
-        Alert.alert('Name already used', `You already have a child named ${childName.trim()}. Add a nickname or initial to tell them apart.`);
+        Alert.alert(t('onboarding.nameUsedTitle'), t('onboarding.nameUsedBody', { name: childName.trim() }));
         return;
       }
     }
@@ -172,7 +180,7 @@ export default function QuestionnaireScreen() {
     } else {
       setShowFinal(true);
     }
-  }, [canContinue, stepIndex, childName, addingChild]);
+  }, [canContinue, stepIndex, childName, addingChild, t]);
 
   const saveQuestionnaire = useCallback(async () => {
     if (saving) return;
@@ -185,7 +193,7 @@ export default function QuestionnaireScreen() {
         ? (newChildIdRef.current ? await getChildProfile(newChildIdRef.current) : null)
         : await getChildProfile();
       if (!existing && family.length >= MAX_CHILDREN) {
-        Alert.alert('Family is full', `You can add up to ${MAX_CHILDREN} children.`);
+        Alert.alert(t('onboarding.familyFullTitle'), t('onboarding.familyFullBody', { max: MAX_CHILDREN }));
         setSaving(false);
         return;
       }
@@ -201,8 +209,8 @@ export default function QuestionnaireScreen() {
       const eveningActivityStack = composeRoutine(selectable, 'evening', age, answers).map((key) => [key]);
       if (!morningActivityStack.length || !eveningActivityStack.length) {
         Alert.alert(
-          'No connection',
-          "We couldn't load the activities. Check your internet connection and try again."
+          t('common.noConnection'),
+          t('onboarding.catalogUnavailableBody')
         );
         setSaving(false);
         return;
@@ -282,10 +290,10 @@ export default function QuestionnaireScreen() {
         : '/paywall');
     } catch (err) {
       console.warn('[Questionnaire] failed to save:', err);
-      Alert.alert('Save failed', 'Could not save setup. Please try again.');
+      Alert.alert(t('onboarding.saveFailedTitle'), t('onboarding.saveFailedBody'));
       setSaving(false);
     }
-  }, [age, birthDate, answers, childName, saving, wakeTime, bedtime, addingChild]);
+  }, [age, birthDate, answers, childName, saving, wakeTime, bedtime, addingChild, t]);
 
   return (
     <PageBackground variant="clouds">
@@ -295,7 +303,7 @@ export default function QuestionnaireScreen() {
       >
         {/* Header */}
         <View style={styles.headerPad}>
-          <InPageHeader title={addingChild ? 'Add a child' : 'Setup Questionnaire'} onBack={goBack} />
+          <InPageHeader title={addingChild ? t('onboarding.addChildTitle') : t('onboarding.setupTitle')} onBack={goBack} />
         </View>
 
           {!showFinal && (
@@ -315,7 +323,7 @@ export default function QuestionnaireScreen() {
                 })}
               </View>
               <Text style={styles.progressLabel}>
-                {stepIndex + 1} of {QUESTION_STEP_COUNT}
+                {t('onboarding.stepProgress', { current: stepIndex + 1, total: QUESTION_STEP_COUNT })}
               </Text>
             </View>
           )}
@@ -344,8 +352,8 @@ export default function QuestionnaireScreen() {
 
                   {stepIndex === 1 && (
                     <SelectStep
-                      title="Where do mornings usually get stuck?"
-                      hint="Pick all that apply"
+                      title={t('onboarding.stuckTitle')}
+                      hint={t('onboarding.pickAllHint')}
                       options={MORNING_STUCK_OPTIONS}
                       selected={answers.stuckPoints ?? []}
                       multi
@@ -360,7 +368,7 @@ export default function QuestionnaireScreen() {
 
                   {stepIndex === 2 && (
                     <SelectStep
-                      title={`When ${displayName} is dragging their feet, what helps most?`}
+                      title={t('onboarding.motivationTitle', { name: displayName })}
                       options={MOTIVATION_OPTIONS}
                       selected={answers.motivationStyle ? [answers.motivationStyle] : []}
                       onSelect={(key) => setAnswers((a) => ({ ...a, motivationStyle: key }))}
@@ -369,8 +377,8 @@ export default function QuestionnaireScreen() {
 
                   {stepIndex === 3 && (
                     <SelectStep
-                      title={`Which activities does ${displayName} already handle like a pro?`}
-                      hint="Pick all that apply"
+                      title={t('onboarding.masteredTitle', { name: displayName })}
+                      hint={t('onboarding.pickAllHint')}
                       options={MASTERED_OPTIONS}
                       selected={answers.masteredTasks ?? []}
                       multi
@@ -385,7 +393,7 @@ export default function QuestionnaireScreen() {
 
                   {stepIndex === 4 && (
                     <SelectStep
-                      title={`How much help does ${displayName} usually need in the morning?`}
+                      title={t('onboarding.helpTitle', { name: displayName })}
                       options={HELP_OPTIONS}
                       selected={answers.helpLevel ? [answers.helpLevel] : []}
                       onSelect={(key) => setAnswers((a) => ({ ...a, helpLevel: key }))}
@@ -394,7 +402,7 @@ export default function QuestionnaireScreen() {
 
                   {stepIndex === 5 && (
                     <SelectStep
-                      title={`What's ${displayName}'s natural morning pace?`}
+                      title={t('onboarding.speedTitle', { name: displayName })}
                       options={SPEED_OPTIONS}
                       selected={answers.morningSpeed ? [answers.morningSpeed] : []}
                       onSelect={(key) => setAnswers((a) => ({ ...a, morningSpeed: key }))}
@@ -427,8 +435,8 @@ export default function QuestionnaireScreen() {
                 disabled={!canContinue}
                 activeOpacity={0.85}
               >
-                <Text style={styles.continueText}>Continue</Text>
-                <Text style={styles.continueArrow}>→</Text>
+                <Text style={styles.continueText}>{t('common.continue')}</Text>
+                <Text style={styles.continueArrow}>{FORWARD_ARROW}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -450,6 +458,9 @@ function NameAgeStep({
   age: number;
   onChangeBirthDate: (value: string) => void;
 }) {
+  const t = useT();
+  const language = useLanguage();
+  const pickerLocale = language === 'he' ? 'he-IL' : language === 'es' ? 'es' : undefined;
   const [showPicker, setShowPicker] = useState(false);
   const [draftDate, setDraftDate] = useState(() => new Date(`${birthDate}T00:00:00`));
 
@@ -484,17 +495,17 @@ function NameAgeStep({
     <View>
       <Text style={styles.cardTitle}>
         <Text style={styles.heartIcon}>💙 </Text>
-        Hi! Let&apos;s get to know your child
+        {t('onboarding.introTitle')}
       </Text>
 
-      <Text style={styles.fieldLabel}>What&apos;s their name?</Text>
+      <Text style={styles.fieldLabel}>{t('onboarding.nameLabel')}</Text>
       <View style={styles.inputRow}>
         <Text style={styles.inputIcon}>👤</Text>
         <TextInput
           value={childName}
           onChangeText={onChangeName}
           style={styles.input}
-          placeholder="Name"
+          placeholder={t('onboarding.namePlaceholder')}
           placeholderTextColor="#9CB8B8"
           autoCapitalize="words"
           returnKeyType="done"
@@ -502,14 +513,14 @@ function NameAgeStep({
         />
       </View>
 
-      <Text style={[styles.fieldLabel, { marginTop: vs(22) }]}>How old are they?</Text>
+      <Text style={[styles.fieldLabel, { marginTop: vs(22) }]}>{t('onboarding.ageLabel')}</Text>
       <TouchableOpacity style={styles.inputRow} onPress={openPicker} activeOpacity={0.8}>
         <Text style={styles.inputIcon}>📅</Text>
         <Text style={styles.input} numberOfLines={1}>
-          {formatBirthDate(birthDate)}
+          {formatBirthDate(birthDate, getDateLocale())}
         </Text>
         <View style={styles.ageBadge}>
-          <Text style={styles.ageBadgeText}>{age} yrs</Text>
+          <Text style={styles.ageBadgeText}>{t('onboarding.ageYears', { count: age })}</Text>
         </View>
       </TouchableOpacity>
 
@@ -518,6 +529,7 @@ function NameAgeStep({
           value={draftDate}
           mode="date"
           display="default"
+          locale={pickerLocale}
           maximumDate={maxDate}
           minimumDate={minDate}
           onChange={handleChange}
@@ -541,12 +553,13 @@ function NameAgeStep({
                 value={draftDate}
                 mode="date"
                 display="spinner"
+                locale={pickerLocale}
                 maximumDate={maxDate}
                 minimumDate={minDate}
                 onChange={handleChange}
               />
               <TouchableOpacity style={styles.pickerDoneButton} onPress={confirmIOSDate}>
-                <Text style={styles.pickerDoneText}>Done</Text>
+                <Text style={styles.pickerDoneText}>{t('common.done')}</Text>
               </TouchableOpacity>
             </TouchableOpacity>
           </TouchableOpacity>
@@ -556,7 +569,7 @@ function NameAgeStep({
       <View style={styles.helperRow}>
         <Text style={styles.heartIconSmall}>💙</Text>
         <Text style={styles.helperText}>
-          This helps Kido Coach personalize the experience for your child
+          {t('onboarding.personalizeHint')}
         </Text>
       </View>
     </View>
@@ -578,6 +591,7 @@ function SelectStep<T extends string>({
   multi?: boolean;
   onSelect: (key: T) => void;
 }) {
+  const t = useT();
   return (
     <View>
       <Text style={[styles.cardTitle, hint ? styles.cardTitleWithHint : null]}>{title}</Text>
@@ -605,7 +619,7 @@ function SelectStep<T extends string>({
                 {active && (multi ? <Text style={styles.checkmark}>✓</Text> : <View style={styles.radioInner} />)}
               </View>
               <Text style={[styles.optionLabel, active && styles.optionLabelSelected]}>
-                {option.label}
+                {t(`onboarding.option_${option.key}` as TranslationKey)}
               </Text>
             </TouchableOpacity>
           );
@@ -660,23 +674,24 @@ function ScheduleStep({
   bedtime: string;
   onChangeBedtime: (time: string) => void;
 }) {
+  const t = useT();
   return (
     <View>
       <Text style={[styles.cardTitle, styles.cardTitleWithHint]}>
-        What does {name}&apos;s day look like?
+        {t('onboarding.scheduleTitle', { name })}
       </Text>
       <Text style={styles.selectHint}>
-        Mornings start when {name} wakes up, and evenings wrap up by bedtime
+        {t('onboarding.scheduleHint', { name })}
       </Text>
 
-      <Text style={styles.fieldLabel}>☀️ Wakes up at</Text>
+      <Text style={styles.fieldLabel}>{t('onboarding.wakesUpAt')}</Text>
       <TimeChips
         options={withCurrentTime(WAKE_TIME_OPTIONS, wakeTime)}
         selected={wakeTime}
         onSelect={onChangeWake}
       />
 
-      <Text style={[styles.fieldLabel, { marginTop: vs(22) }]}>🌙 Bedtime</Text>
+      <Text style={[styles.fieldLabel, { marginTop: vs(22) }]}>{t('onboarding.bedtime')}</Text>
       <TimeChips
         options={withCurrentTime(BEDTIME_OPTIONS, bedtime)}
         selected={bedtime}
@@ -686,7 +701,7 @@ function ScheduleStep({
       <View style={styles.helperRow}>
         <Text style={styles.heartIconSmall}>💙</Text>
         <Text style={styles.helperText}>
-          You can fine-tune each activity&apos;s time later from Add Routine
+          {t('onboarding.fineTuneHint')}
         </Text>
       </View>
     </View>
@@ -702,20 +717,23 @@ function FinalCard({
   saving: boolean;
   onStart: () => void;
 }) {
+  const t = useT();
   const grassSource = useLocalImage(GRASS);
+  // One sentence per language; the name is styled, so split around its placeholder.
+  const [bodyBefore, bodyAfter = ''] = t('onboarding.finalBody', { name: NAME_SLOT }).split(NAME_SLOT);
 
   return (
     <View style={styles.cardWrap}>
       <View style={styles.card}>
         <View style={styles.finalContent}>
           <Text style={styles.finalEmoji}>🎉</Text>
-          <Text style={styles.finalTitle}>Awesome!</Text>
+          <Text style={styles.finalTitle}>{t('onboarding.finalTitle')}</Text>
           <Text style={styles.finalBody}>
-            Becky is building a routine just for{' '}
-            <Text style={styles.finalName}>{name}</Text>, focused on the moments that get stuck,
-            with plenty of time left for the things they love.
+            {bodyBefore}
+            <Text style={styles.finalName}>{name}</Text>
+            {bodyAfter}
           </Text>
-          <Text style={styles.finalCta}>Let&apos;s go!</Text>
+          <Text style={styles.finalCta}>{t('onboarding.letsGo')}</Text>
         </View>
         <View style={styles.grassScene} pointerEvents="none">
           <Image
@@ -733,8 +751,8 @@ function FinalCard({
         disabled={saving}
         activeOpacity={0.85}
       >
-        <Text style={styles.continueText}>{saving ? 'Setting up…' : "Let's go!"}</Text>
-        {!saving && <Text style={styles.continueArrow}>→</Text>}
+        <Text style={styles.continueText}>{saving ? t('onboarding.settingUp') : t('onboarding.letsGo')}</Text>
+        {!saving && <Text style={styles.continueArrow}>{FORWARD_ARROW}</Text>}
       </TouchableOpacity>
     </View>
   );

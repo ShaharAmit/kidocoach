@@ -3,12 +3,15 @@ import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { Routine } from '../types';
 import { ACTIVITIES } from '../constants/activities';
 import { colors, fs, ms, s, vs } from '../theme';
+import { useLanguage, useT } from '../hooks/useT';
 
 interface RoutineCardProps {
   routine: Routine;
 }
 
 export default function RoutineCard({ routine }: RoutineCardProps) {
+  const t = useT();
+  const language = useLanguage();
   const activityEmojis = routine.activityStack
     .flat()
     .map((key) => ACTIVITIES[key]?.emoji ?? '•')
@@ -17,7 +20,10 @@ export default function RoutineCard({ routine }: RoutineCardProps) {
   const [hour, minute] = routine.scheduledTime.split(':').map(Number);
   const period = hour >= 12 ? 'PM' : 'AM';
   const displayHour = hour % 12 === 0 ? 12 : hour % 12;
-  const displayTime = `${displayHour}:${minute.toString().padStart(2, '0')} ${period}`;
+  // Spanish and Hebrew read times on the 24-hour clock.
+  const displayTime = language === 'en'
+    ? `${displayHour}:${minute.toString().padStart(2, '0')} ${period}`
+    : routine.scheduledTime;
   const hasMultipleTimes = (routine.stepTimes?.length ?? 0) > 1;
 
   return (
@@ -31,14 +37,14 @@ export default function RoutineCard({ routine }: RoutineCardProps) {
     >
       <View style={styles.header}>
         <Text style={styles.childName}>{routine.childName}</Text>
-        <Text style={styles.time}>{hasMultipleTimes ? `⏰ Starts ${displayTime}` : `⏰ ${displayTime}`}</Text>
+        <Text style={styles.time}>{hasMultipleTimes ? t('routine.startsAt', { time: displayTime }) : `⏰ ${displayTime}`}</Text>
       </View>
-      {hasMultipleTimes ? <Text style={styles.timeSub}>{routine.stepTimes?.length} timed steps</Text> : null}
+      {hasMultipleTimes ? <Text style={styles.timeSub}>{t('routine.timedSteps', { count: routine.stepTimes?.length ?? 0 })}</Text> : null}
       <Text style={styles.activities} numberOfLines={1}>
         {activityEmojis}
       </Text>
       <Text style={styles.stepCount}>
-        {routine.activityStack.length} steps
+        {t('routine.steps', { count: routine.activityStack.length })}
       </Text>
     </TouchableOpacity>
   );

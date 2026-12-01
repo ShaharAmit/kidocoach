@@ -1,5 +1,6 @@
 import { ActivityKey, ActivityMeta, DurationMode } from '../types';
 import { colors } from '../theme';
+import { DEFAULT_LANGUAGE, t, type Language } from '../i18n';
 
 import type { ActivityDefinition, ActivityTimeOfDay } from '../types/activityDefinition';
 export type {
@@ -29,21 +30,21 @@ function placeholderDefinition(key: ActivityKey): ActivityDefinition {
     .split('_')
     .filter(Boolean)
     .map((word) => word[0].toUpperCase() + word.slice(1))
-    .join(' ') || 'Activity';
+    .join(' ') || t('common.activityFallbackLabel');
   return {
     key,
     label,
     emoji: '⭐',
-    subtitle: "Let's do it together!",
+    subtitle: t('common.activityFallbackSubtitle'),
     timeOfDay: 'general',
     timerSeconds: FALLBACK_TIMER_SECONDS,
     durationMode: 'variable',
     stars: 1,
     order: Number.MAX_SAFE_INTEGER,
-    part1Text: 'All right, {name}!',
+    part1Text: t('common.activityFallbackGreeting'),
     part1Tone: 'encouraging',
     part1Version: 1,
-    promptText: `${label} time, {name}!`,
+    promptText: t('common.activityFallbackPrompt', { label, name: '{name}' }),
     selectable: false,
     tags: [],
     routine: {},
@@ -100,6 +101,21 @@ export function getActivityDefinition(key: ActivityKey): ActivityDefinition {
 
 export function getActivityMeta(key: ActivityKey): ActivityMeta {
   return ACTIVITIES[key] ?? toMeta(placeholderDefinition(key));
+}
+
+/** Language of the activity's videos, captions and greeting on this device (English by default). */
+export function getActivityLanguage(key: ActivityKey | string): Language {
+  return DEFINITIONS[key]?.language ?? DEFAULT_LANGUAGE;
+}
+
+/**
+ * Cache-name suffix for an activity's language-specific files: empty for English (so files cached
+ * before languages existed stay valid), otherwise `.{language}`. Keys are `[a-z0-9_]`, so the dot
+ * can never collide with another activity.
+ */
+export function activityLanguageSuffix(key: ActivityKey | string): string {
+  const language = getActivityLanguage(key);
+  return language === DEFAULT_LANGUAGE ? '' : `.${language}`;
 }
 
 export function isKnownActivity(key: ActivityKey): boolean {

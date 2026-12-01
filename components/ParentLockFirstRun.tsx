@@ -6,6 +6,7 @@ import ParentLockSetup from './ParentLockSetup';
 import { getParentalLockSetupState, type ParentalLockMethod } from '../services/parentalLock';
 import { hasCompletedOnboarding } from '../services/profile';
 import { colors, s, vs } from '../theme';
+import { useT } from '../hooks/useT';
 
 interface ParentLockFirstRunProps {
   onChosen?: (method: ParentalLockMethod) => void;
@@ -17,6 +18,7 @@ interface ParentLockFirstRunProps {
  * screen loads that account's own lock) and while offline, when we can't tell if one already exists.
  */
 export default function ParentLockFirstRun({ onChosen }: ParentLockFirstRunProps) {
+  const t = useT();
   const [visible, setVisible] = useState(false);
 
   useFocusEffect(
@@ -36,7 +38,7 @@ export default function ParentLockFirstRun({ onChosen }: ParentLockFirstRunProps
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => undefined}>
       <SafeAreaView style={styles.root}>
         <ParentLockSetup
-          doneLabel="Save"
+          doneLabel={t('common.save')}
           onDone={(method) => {
             setVisible(false);
             onChosen?.(method);

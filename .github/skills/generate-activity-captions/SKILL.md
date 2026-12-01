@@ -12,7 +12,8 @@ This produces `{key}_captions.json` in the app's timeline contract. Timings come
 | `scripts/setup.sh` | One-time venv with WhisperX (`~/.cache/kidocoach-captions/venv`, override with `CAPTIONS_VENV`). Needs python3.11 and ffmpeg. |
 | `scripts/caption_tool.py build` | Takes one activity from the p1/p2 mp4s and writes captions + `_review.json`, then refreshes the player |
 | `scripts/caption_tool.py player` | Rebuilds `<out>/index.html` + `captions_data.js` from every `<out>/*/_review.json` |
-| `scripts/player.html` | Review player template: p1→p2 playback, app-style caption bar, word highlight, new/old toggle, zoomable waveform |
+| `scripts/caption_tool.py archive` | Writes a self-contained `player.html` (data inlined) into an archive folder, playing its `part1.mp4` → `part2.mp4`. `build --archive DIR` does the same. |
+| `scripts/player.html` | Review player template: continuous p1→p2 playback, app-style caption bar (RTL-aware), word highlight, new/old toggle, zoomable waveform |
 
 ## Timeline contract (must hold; see `services/twoPartVideoService.ts` `buildAndCacheMergedCaptions`)
 
@@ -44,13 +45,15 @@ This produces `{key}_captions.json` in the app's timeline contract. Timings come
      --part1-text "Good morning, {name}!" \
      --script $W/KEY_captions.json          # or a .txt with the authored Part 2 script \
      --old $W/KEY_captions.json \
-     --out ~/workspace/kidocoach-assets/new_captions
+     --out ~/workspace/kidocoach-assets/new_captions \
+     --archive ~/workspace/kidocoach-assets/routines/KEY/option_a/en   # optional: player.html next to the archived mp4s
    ```
+   - `--lang es|he` for a translation (default `en`): Whisper and the wav2vec2 aligner run in that language and cue splitting uses its function words. Use `--out …/new_captions/{lang}` and `--sample-name Mateo|יונתן`, so languages never overwrite each other. The published files are in `avatars/becky/{lang}/`.
    - `--script` sets the **wording** (authored punctuation and casing). Timing always comes from the voice. If omitted, the ASR text is used.
    - Read each `script≠voice` line. When the voice really says something different, add `--fix 'authored words=>spoken words'` (e.g. `--fix "Your energy battery is=>Ah, your energy battery's"`). Ignore spelling-only diffs (`brand-new ⇄ brand new`, `'em ⇄ them`).
    - When an automatic split reads badly, force a break: `--break 'left words | right words'` (repeatable). Use the phrasing of the sentence, not its length.
    - The tool validates the contract and exits non-zero on failure.
-5. **Review**: open `<out>/index.html` (`open ~/workspace/kidocoach-assets/new_captions/index.html`) and have the user watch it. Keys: Space play/pause, ←/→ previous/next cue, `,`/`.` frame step. Adjust with `--fix`/`--break`, then rebuild.
+5. **Review**: open `<out>/index.html` (all activities of that language), or the activity's archived `player.html`, and have the user watch it. Keys: Space play/pause, ←/→ previous/next cue, `,`/`.` frame step. Adjust with `--fix`/`--break`, then rebuild.
 6. **Upload**: only after the user approves. See *Publishing* below.
 
 Batch: run `build` per key (the model loads once per run, ~15–40 s per activity on Apple Silicon CPU). The player aggregates all keys under `--out`.

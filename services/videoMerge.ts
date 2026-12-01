@@ -25,6 +25,8 @@ import {
   localPart1VideoPath,
   localPart2VideoPath,
 } from './twoPartVideoService';
+import { activityLanguageSuffix } from '../constants/activities';
+import { normalizeNameToken } from '../utils/nameToken';
 
 const MERGED_VIDEO_DIR = `${FileSystem.documentDirectory}videos/merged/`;
 // Scratch space we fully own. Every native op's output is moved here under a unique name
@@ -64,8 +66,11 @@ export function localMergedVideoPath(
 ): string {
   const safeActivity = sanitize(activityKey, 'activity');
   const safeAvatar = sanitize(avatarId, 'becky');
-  const safeName = sanitize(childName, 'child');
-  return `${MERGED_VIDEO_DIR}${safeAvatar}_${safeActivity}_${safeName}_merged.mp4`;
+  // Collision-free for non-Latin names (two Hebrew names must not share one merged video).
+  const safeName = normalizeNameToken((childName || 'child').toString()) || 'child';
+  // The language is part of the name, so a family that switches language never plays a merge
+  // baked from the other language's clips. `_merged.mp4` stays the suffix `pruneMergedVideos` matches.
+  return `${MERGED_VIDEO_DIR}${safeAvatar}_${safeActivity}_${safeName}${activityLanguageSuffix(safeActivity)}_merged.mp4`;
 }
 
 function signaturePath(mergedPath: string): string {

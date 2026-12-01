@@ -23,6 +23,22 @@
           "2": 1
         }
       }
+    },
+    "locales": {
+      "es": {
+        "label": "Despertar",
+        "subtitle": "¡Buenos días, a levantarse!",
+        "part1": {
+          "text": "¡Buenos días, {name}!"
+        }
+      },
+      "he": {
+        "label": "להתעורר",
+        "subtitle": "בוקר טוב, קמים ליום חדש!",
+        "part1": {
+          "text": "בוקר טוב, {name}!"
+        }
+      }
     }
   },
   "make_bed": {
@@ -48,6 +64,22 @@
         "position": 15,
         "levels": {
           "6": 3
+        }
+      }
+    },
+    "locales": {
+      "es": {
+        "label": "Tender la cama",
+        "subtitle": "Dejemos la cama bien arreglada",
+        "part1": {
+          "text": "¡Buenos días, {name}!"
+        }
+      },
+      "he": {
+        "label": "לסדר את המיטה",
+        "subtitle": "מסדרים את המיטה יפה ומסודר",
+        "part1": {
+          "text": "בוקר טוב, {name}!"
         }
       }
     }
@@ -83,6 +115,22 @@
           "2": 3
         }
       }
+    },
+    "locales": {
+      "es": {
+        "label": "Cepillarse los dientes",
+        "subtitle": "¡A dejar esos dientes brillantes!",
+        "part1": {
+          "text": "¡A cepillarse los dientes, {name}!"
+        }
+      },
+      "he": {
+        "label": "לצחצח שיניים",
+        "subtitle": "שיניים נקיות ומבריקות!",
+        "part1": {
+          "text": "זמן לצחצח שיניים, {name}!"
+        }
+      }
     }
   },
   "eat_breakfast": {
@@ -107,6 +155,22 @@
         "position": 90,
         "levels": {
           "2": 1
+        }
+      }
+    },
+    "locales": {
+      "es": {
+        "label": "Desayunar",
+        "subtitle": "¡A cargar energía para el día!",
+        "part1": {
+          "text": "¡Hora del desayuno, {name}!"
+        }
+      },
+      "he": {
+        "label": "לאכול ארוחת בוקר",
+        "subtitle": "ממלאים אנרגיה ליום חדש!",
+        "part1": {
+          "text": "ארוחת בוקר, {name}!"
         }
       }
     }
@@ -136,6 +200,22 @@
           "2": 1
         }
       }
+    },
+    "locales": {
+      "es": {
+        "label": "Vestirse",
+        "subtitle": "Hora de ponerse ropa cómoda",
+        "part1": {
+          "text": "¡A vestirse, {name}!"
+        }
+      },
+      "he": {
+        "label": "להתלבש",
+        "subtitle": "לובשים בגדים נוחים",
+        "part1": {
+          "text": "מתלבשים, {name}!"
+        }
+      }
     }
   },
   "put_shoes_on": {
@@ -163,6 +243,22 @@
           "2": 2
         }
       }
+    },
+    "locales": {
+      "es": {
+        "label": "Ponerse los zapatos",
+        "subtitle": "¡A ponerse los zapatos!",
+        "part1": {
+          "text": "¡Muy bien, {name}!"
+        }
+      },
+      "he": {
+        "label": "לנעול נעליים",
+        "subtitle": "נועלים נעליים ויוצאים!",
+        "part1": {
+          "text": "יאללה, {name}!"
+        }
+      }
     }
   },
   "comb_hair": {
@@ -187,6 +283,22 @@
         "position": 50,
         "levels": {
           "4": 3
+        }
+      }
+    },
+    "locales": {
+      "es": {
+        "label": "Peinarse",
+        "subtitle": "¡Bien peinados y listos!",
+        "part1": {
+          "text": "¡Vamos a peinarnos, {name}!"
+        }
+      },
+      "he": {
+        "label": "להסתרק",
+        "subtitle": "שיער מסודר ויפה!",
+        "part1": {
+          "text": "מסדרים את השיער, {name}!"
         }
       }
     }
@@ -216,6 +328,22 @@
           "4": 0
         }
       }
+    },
+    "locales": {
+      "es": {
+        "label": "Tomar agua",
+        "subtitle": "Un traguito de agua fresca",
+        "part1": {
+          "text": "¡Hora de tomar agua, {name}!"
+        }
+      },
+      "he": {
+        "label": "לשתות מים",
+        "subtitle": "לגימה קטנה של מים",
+        "part1": {
+          "text": "זמן לשתות מים, {name}!"
+        }
+      }
     }
   },
   "homework": {
@@ -240,6 +368,22 @@
         "position": 10,
         "levels": {
           "6": 2
+        }
+      }
+    },
+    "locales": {
+      "es": {
+        "label": "Hacer la tarea",
+        "subtitle": "¡Hora de concentrarse y aprender!",
+        "part1": {
+          "text": "¡Muy bien, {name}!"
+        }
+      },
+      "he": {
+        "label": "להכין שיעורי בית",
+        "subtitle": "זמן להתרכז וללמוד!",
+        "part1": {
+          "text": "יאללה, {name}!"
         }
       }
     }
@@ -267,6 +411,22 @@
         "position": 30,
         "levels": {
           "2": 1
+        }
+      }
+    },
+    "locales": {
+      "es": {
+        "label": "Cenar",
+        "subtitle": "¡Comida rica para cerrar el día!",
+        "part1": {
+          "text": "¡Hora de cenar, {name}!"
+        }
+      },
+      "he": {
+        "label": "לאכול ארוחת ערב",
+        "subtitle": "אוכל טעים לסיום היום!",
+        "part1": {
+          "text": "ארוחת ערב, {name}!"
         }
       }
     }
@@ -303,6 +463,22 @@
           "2": 2
         }
       }
+    },
+    "locales": {
+      "es": {
+        "label": "Ordenar el cuarto",
+        "subtitle": "¡Vamos a ordenar nuestro espacio!",
+        "part1": {
+          "text": "¡Qué día tan lleno de juegos, {name}!"
+        }
+      },
+      "he": {
+        "label": "לסדר את החדר",
+        "subtitle": "מסדרים את החדר שלנו!",
+        "part1": {
+          "text": "איזה יום מלא משחקים, {name}!"
+        }
+      }
     }
   },
   "put_on_pajamas": {
@@ -329,6 +505,22 @@
         "position": 40,
         "levels": {
           "2": 1
+        }
+      }
+    },
+    "locales": {
+      "es": {
+        "label": "Ponerse la pijama",
+        "subtitle": "Hora de ponerse cómodos para dormir",
+        "part1": {
+          "text": "¡Hora de transformarse para la noche, {name}!"
+        }
+      },
+      "he": {
+        "label": "ללבוש פיג'מה",
+        "subtitle": "מתכוננים לשינה נעימה",
+        "part1": {
+          "text": "זמן להתכונן ללילה, {name}!"
         }
       }
     }
@@ -358,6 +550,22 @@
           "2": 2
         }
       }
+    },
+    "locales": {
+      "es": {
+        "label": "Cuento para dormir",
+        "subtitle": "Leamos un cuento acogedor",
+        "part1": {
+          "text": "Hora del cuento, {name}."
+        }
+      },
+      "he": {
+        "label": "סיפור לפני השינה",
+        "subtitle": "קוראים סיפור נעים",
+        "part1": {
+          "text": "שעת סיפור, {name}."
+        }
+      }
     }
   },
   "go_to_sleep": {
@@ -384,6 +592,22 @@
           "2": 1
         }
       }
+    },
+    "locales": {
+      "es": {
+        "label": "Ir a dormir",
+        "subtitle": "¡Dulces sueños!",
+        "part1": {
+          "text": "Lo lograste, {name}."
+        }
+      },
+      "he": {
+        "label": "ללכת לישון",
+        "subtitle": "חלומות מתוקים!",
+        "part1": {
+          "text": "כל הכבוד, {name}."
+        }
+      }
     }
   },
   "pack_backpack": {
@@ -405,6 +629,22 @@
         "levels": {
           "4": 2,
           "6": 1
+        }
+      }
+    },
+    "locales": {
+      "es": {
+        "label": "Preparar la mochila",
+        "subtitle": "¡A prepararse para la escuela!",
+        "part1": {
+          "text": "¡Hora de la mochila, {name}!"
+        }
+      },
+      "he": {
+        "label": "לארוז תיק",
+        "subtitle": "מתכוננים לבית הספר!",
+        "part1": {
+          "text": "אורזים תיק, {name}!"
         }
       }
     }
@@ -432,6 +672,22 @@
         "levels": {
           "4": 2,
           "6": 1
+        }
+      }
+    },
+    "locales": {
+      "es": {
+        "label": "Lavarse la cara",
+        "subtitle": "¡Un poco de agua para despertar!",
+        "part1": {
+          "text": "¡Hora de lavarse la cara, {name}!"
+        }
+      },
+      "he": {
+        "label": "לשטוף פנים",
+        "subtitle": "קצת מים כדי להתעורר!",
+        "part1": {
+          "text": "זמן לשטוף פנים, {name}!"
         }
       }
     }

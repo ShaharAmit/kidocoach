@@ -24,6 +24,7 @@ import { getOrExtractMobilePoster } from '../../services/mobileVideoCache';
 import { colors, contentColumn, fs, ms, s, vs } from '../../theme';
 import { requestParentalGate } from '../../components/ParentalGate';
 import { useIsOnline } from '../../hooks/useIsOnline';
+import { useT } from '../../hooks/useT';
 
 type WelcomeVideoPlayerProps = {
   videoPath: string;
@@ -47,6 +48,7 @@ function WelcomeVideoPlayer({
   onReady,
   onEnded,
 }: WelcomeVideoPlayerProps) {
+  const t = useT();
   const [isVideoReady, setIsVideoReady] = useState(false);
   const [paused, setPaused] = useState(false);
   const endedRef = useRef(false);
@@ -168,7 +170,7 @@ function WelcomeVideoPlayer({
         style={styles.tapLayer}
         onPress={togglePlayback}
         accessibilityRole="button"
-        accessibilityLabel={paused ? 'Play welcome video' : 'Pause welcome video'}
+        accessibilityLabel={paused ? t('onboarding.playVideoA11y') : t('onboarding.pauseVideoA11y')}
       >
         {paused ? (
           <View style={styles.playButton}>
@@ -182,9 +184,9 @@ function WelcomeVideoPlayer({
           onPress={skip}
           activeOpacity={0.8}
           accessibilityRole="button"
-          accessibilityLabel="Skip welcome video"
+          accessibilityLabel={t('onboarding.skipVideoA11y')}
         >
-          <Text style={styles.skipText}>Skip</Text>
+          <Text style={styles.skipText}>{t('common.skip')}</Text>
         </TouchableOpacity>
       ) : null}
     </View>
@@ -196,6 +198,7 @@ const MAX_VIDEO_WAIT_MS = 30_000; // outer safety net: 8s download + ~2s setup +
 const MIN_VIDEO_BYTES = 16 * 1024; // same threshold as assetCacheService
 
 export default function WelcomeScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const scrollRef = React.useRef<ScrollViewInstance>(null);
@@ -293,7 +296,7 @@ export default function WelcomeScreen() {
       {isPreparing ? (
         <View style={[styles.fallback, { height: screenHeight }]}>
           <ActivityIndicator size="large" color="#FFFFFF" />
-          <Text style={styles.preparingText}>Preparing welcome video...</Text>
+          <Text style={styles.preparingText}>{t('onboarding.preparingVideo')}</Text>
         </View>
       ) : assetsReady ? (
         <WelcomeVideoPlayer
@@ -321,7 +324,7 @@ export default function WelcomeScreen() {
             onPress={() => router.replace('/onboarding/questionnaire' as never)}
             activeOpacity={0.85}
           >
-            <Text style={styles.buttonText}>Continue To Questionnaire</Text>
+            <Text style={styles.buttonText}>{t('onboarding.continueToQuestionnaire')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             disabled={!isOnline}
@@ -329,10 +332,10 @@ export default function WelcomeScreen() {
             onPress={() => { void requestParentalGate().then((passed) => { if (passed) router.replace('/profile'); }); }}
             style={{ paddingVertical: vs(18), opacity: isOnline ? 1 : 0.45 }}
           >
-            <Text style={[styles.buttonText, { fontSize: fs(16) }]}>Already connected? Parent sign in</Text>
+            <Text style={[styles.buttonText, { fontSize: fs(16) }]}>{t('onboarding.parentSignIn')}</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => router.replace('/paywall')} style={{ paddingVertical: vs(12) }}>
-            <Text style={[styles.buttonText, { fontSize: fs(16) }]}>Restore a purchase</Text>
+            <Text style={[styles.buttonText, { fontSize: fs(16) }]}>{t('onboarding.restorePurchase')}</Text>
           </TouchableOpacity>
         </Animated.View>
       ) : null}

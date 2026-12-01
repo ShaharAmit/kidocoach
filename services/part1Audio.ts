@@ -4,7 +4,8 @@ import { getDownloadURL, ref } from 'firebase/storage';
 import { functions, storage, ensureAuth } from './firebase';
 import { localAudioPath } from './assetSync';
 import { ActivityKey, Routine, ToneOption, VoiceOption } from '../types';
-import { getActivityDefinition } from '../constants/activities';
+import { getActivityDefinition, getActivityLanguage } from '../constants/activities';
+import { DEFAULT_LANGUAGE, type Language } from '../i18n';
 import { normalizeNameToken } from '../utils/nameToken';
 
 interface GenerateRoutinePart1AudioRequest {
@@ -12,6 +13,8 @@ interface GenerateRoutinePart1AudioRequest {
   activityKeys: string[];
   tone?: ToneOption;
   voice?: VoiceOption;
+  /** Greeting language of every key in the batch; omitted for English. */
+  lang?: Language;
 }
 
 interface GenerateRoutinePart1AudioResponse {
@@ -48,8 +51,11 @@ export function buildPart1AudioKey(
   const selectedVoice = voice ?? 'woman';
   // Version 1 keeps the original key so clips cached before greeting versioning stay valid.
   const versionSuffix = definition.part1Version > 1 ? `_v${definition.part1Version}` : '';
+  // English has no suffix, so clips cached before languages existed stay valid.
+  const language = definition.language ?? DEFAULT_LANGUAGE;
+  const languageSuffix = language === DEFAULT_LANGUAGE ? '' : `_${language}`;
   // MUST stay identical to `buildPart1AudioKey` in functions/src/index.ts.
-  return `p1_${normalizedActivity}_${normalizedName}_${selectedTone}_${selectedVoice}${versionSuffix}`;
+  return `p1_${normalizedActivity}_${normalizedName}_${selectedTone}_${selectedVoice}${versionSuffix}${languageSuffix}`;
 }
 
 export function localPart1AudioPath(
@@ -124,10 +130,14 @@ async function downloadPart1Audio(localPath: string, storagePath: string): Promi
   return ok;
 }
 
-/** Single entry point for greeting generation: `generateRoutinePart1Audio` with 1–20 keys. */
+/**
+ * Single entry point for greeting generation: `generateRoutinePart1Audio` with 1–20 keys. Every key
+ * must share `language` (an activity that isn't recorded in the family's language stays English).
+ */
 async function requestPart1Audio(
   activityKeys: string[],
   childName: string,
+  language: Language,
   tone?: ToneOption,
   voice?: VoiceOption
 ): Promise<GenerateRoutinePart1AudioResponse['results']> {
@@ -136,7 +146,13 @@ async function requestPart1Audio(
     GenerateRoutinePart1AudioRequest,
     GenerateRoutinePart1AudioResponse
   >(functions, 'generateRoutinePart1Audio');
-  const result = await generateRoutinePart1Audio({ childName, activityKeys, tone, voice });
+  const result = await generateRoutinePart1Audio({
+    childName,
+    activityKeys,
+    tone,
+    voice,
+    ...(language === DEFAULT_LANGUAGE ? {} : { lang: language }),
+  });
   return result.data.results;
 }
 
@@ -163,7 +179,7 @@ export async function ensurePart1AudioReady(
 
     // The callable is the only cache lookup: it returns existing clips without regenerating
     // and refreshes their server-side retention (audio_cache is not client-readable).
-    const [item] = await requestPart1Audio([actKey], name, tone, voice);
+    const [item] = await requestPart1Audio([actKey], name, getActivityLanguage(actKey), tone, voice);
     // A server whose catalog is a version behind would hand back the previous greeting; storing it
     // under the new key would pin the old audio forever, so only accept an exact key match.
     if (item?.status === 'ready' && item.storagePath && item.cacheKey === cacheKey) {
@@ -199,18 +215,26 @@ export async function ensurePart1AudioForActivities(
   }
   if (missingKeys.length === 0) return;
 
+  const byLanguage = new Map<Language, string[]>();
+  for (const key of missingKeys) {
+    const language = getActivityLanguage(key);
+    byLanguage.set(language, [...(byLanguage.get(language) ?? []), key]);
+  }
+
   try {
-    for (let i = 0; i < missingKeys.length; i += MAX_KEYS_PER_BATCH) {
-      const results = await requestPart1Audio(missingKeys.slice(i, i + MAX_KEYS_PER_BATCH), name, tone, voice);
-      // Only keep clips whose server key matches ours: if either side's catalog is a greeting
-      // version behind, the clip is skipped and re-requested on a later pass.
-      await Promise.allSettled(
-        results.map(async (item) => {
-          if (item.status !== 'ready' || !item.storagePath) return;
-          if (item.cacheKey !== buildPart1AudioKey(item.activityKey, name, tone, voice)) return;
-          await downloadPart1Audio(localAudioPath(item.cacheKey), item.storagePath);
-        })
-      );
+    for (const [language, keys] of byLanguage) {
+      for (let i = 0; i < keys.length; i += MAX_KEYS_PER_BATCH) {
+        const results = await requestPart1Audio(keys.slice(i, i + MAX_KEYS_PER_BATCH), name, language, tone, voice);
+        // Only keep clips whose server key matches ours: if either side's catalog is a greeting
+        // version (or language) behind, the clip is skipped and re-requested on a later pass.
+        await Promise.allSettled(
+          results.map(async (item) => {
+            if (item.status !== 'ready' || !item.storagePath) return;
+            if (item.cacheKey !== buildPart1AudioKey(item.activityKey, name, tone, voice)) return;
+            await downloadPart1Audio(localAudioPath(item.cacheKey), item.storagePath);
+          })
+        );
+      }
     }
   } catch (err) {
     console.warn('[Part1Audio] Failed batch preload:', err);

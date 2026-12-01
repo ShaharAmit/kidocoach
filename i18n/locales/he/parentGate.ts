@@ -1,0 +1,40 @@
+import type { Messages } from '../../index';
+
+export const parentGate: Messages['parentGate'] = {
+  title: 'להורים בלבד',
+  defaultReason: 'בקשו ממבוגר להמשיך.',
+  enterPin: 'הזינו את קוד ההורים',
+  lockedOut_one: 'יותר מדי ניסיונות שגויים. נסו שוב בעוד שנייה אחת.',
+  lockedOut_other: 'יותר מדי ניסיונות שגויים. נסו שוב בעוד {seconds} שניות.',
+  wrongPin_one: 'קוד שגוי. נשאר ניסיון אחד.',
+  wrongPin_other: 'קוד שגוי. נשארו {count} ניסיונות.',
+  wrongAnswer: 'התשובה לא נכונה. נסו את השאלה החדשה.',
+  answerA11y: 'תשובה',
+
+  forgotPin: 'שכחתם את הקוד?',
+  resetTitle: 'איפוס קוד ההורים',
+  recoverIntro_one: 'כדי שילדים לא יוכלו להיכנס, איפוס הקוד לוקח רגע. בשלב הבא תענו על שאלה קשה יותר אחת, ואז תבחרו קוד חדש.',
+  recoverIntro_other: 'כדי שילדים לא יוכלו להיכנס, איפוס הקוד לוקח רגע. בשלב הבא תענו על {count} שאלות קשות יותר ברצף, ואז תבחרו קוד חדש.',
+  recoverWait_one: 'האיפוס ייפתח בעוד שנייה אחת',
+  recoverWait_other: 'האיפוס ייפתח בעוד {seconds} שניות',
+  recoverReady: 'אפשר להמשיך כשתהיו מוכנים.',
+  recoverProgress: 'שאלה {current} מתוך {total}',
+  recoverWrongAnswer: 'התשובה לא נכונה. התחילו מחדש עם השאלה החדשה.',
+  newPinSaveFailed: 'לא הצלחנו לשמור את הקוד החדש. נסו שוב.',
+  newPinNotBackedUp: 'לא הצלחנו לגבות את הקוד החדש בחשבון שלכם. הוא עדיין פועל במכשיר הזה.',
+
+  setupTitle: 'נעילת הורים',
+  setupSubtitle: 'בחרו איך מבוגרים פותחים את ההגדרות, הרכישות ושינויי השגרה. אפשר לשנות את זה אחר כך בהגדרות.',
+  optionPinBody: 'מהיר ופרטי. נשמר במכשיר הזה ומגובה בחשבון שלכם.',
+  optionMathBody: 'שאלת כפל שכתובה במילים. לא נדרשת הגדרה.',
+  choosePin: 'בחרו קוד בן {length} ספרות',
+  confirmPin: 'הזינו את הקוד שוב',
+  pinAdvice: 'הימנעו מקוד שקל לילדים לנחש, כמו תאריך יום הולדת.',
+  pinMismatch: 'הקודים לא תואמים. בחרו קוד מחדש.',
+  savedOnDeviceTitle: 'נשמר במכשיר הזה',
+  lockNotBackedUp: 'לא הצלחנו לגבות את נעילת ההורים בחשבון שלכם. היא עדיין פועלת במכשיר הזה.',
+  saveFailedTitle: 'השמירה נכשלה',
+  saveFailedBody: 'לא הצלחנו לשמור את נעילת ההורים. נסו שוב.',
+
+  pinProgressA11y: 'הוזנו {entered} מתוך {total} ספרות',
+};

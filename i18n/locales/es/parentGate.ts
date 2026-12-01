@@ -1,0 +1,40 @@
+import type { Messages } from '../../index';
+
+export const parentGate: Messages['parentGate'] = {
+  title: 'Solo para adultos',
+  defaultReason: 'Pídele a un adulto que continúe.',
+  enterPin: 'Ingresa tu PIN de adulto',
+  lockedOut_one: 'Demasiados intentos fallidos. Inténtalo de nuevo en {seconds} segundo.',
+  lockedOut_other: 'Demasiados intentos fallidos. Inténtalo de nuevo en {seconds} segundos.',
+  wrongPin_one: 'PIN incorrecto. Te queda {count} intento.',
+  wrongPin_other: 'PIN incorrecto. Te quedan {count} intentos.',
+  wrongAnswer: 'No es correcto. Prueba con la nueva pregunta.',
+  answerA11y: 'Respuesta',
+
+  forgotPin: '¿Olvidaste el PIN?',
+  resetTitle: 'Restablecer el PIN de adulto',
+  recoverIntro_one: 'Para que los peques no puedan entrar, restablecer el PIN toma un momento. Después responderás {count} pregunta más difícil y elegirás un PIN nuevo.',
+  recoverIntro_other: 'Para que los peques no puedan entrar, restablecer el PIN toma un momento. Después responderás {count} preguntas más difíciles seguidas y elegirás un PIN nuevo.',
+  recoverWait_one: 'Podrás restablecerlo en {seconds} segundo',
+  recoverWait_other: 'Podrás restablecerlo en {seconds} segundos',
+  recoverReady: 'Cuando quieras.',
+  recoverProgress: 'Pregunta {current} de {total}',
+  recoverWrongAnswer: 'No es correcto. Empieza de nuevo con la nueva pregunta.',
+  newPinSaveFailed: 'No pudimos guardar el PIN nuevo. Inténtalo de nuevo.',
+  newPinNotBackedUp: 'No pudimos guardar una copia del PIN nuevo en tu cuenta. Sigue funcionando en este dispositivo.',
+
+  setupTitle: 'Bloqueo parental',
+  setupSubtitle: 'Elige cómo los adultos desbloquean los ajustes, las compras y los cambios de rutinas. Puedes cambiarlo después en Ajustes.',
+  optionPinBody: 'Rápido y privado. Se guarda en este dispositivo y se respalda en tu cuenta.',
+  optionMathBody: 'Una multiplicación escrita con palabras. No requiere configuración.',
+  choosePin: 'Elige un PIN de {length} dígitos',
+  confirmPin: 'Ingresa el PIN otra vez',
+  pinAdvice: 'Evita un PIN que tu peque pueda adivinar, como un cumpleaños.',
+  pinMismatch: 'Los PIN no coinciden. Elige un PIN de nuevo.',
+  savedOnDeviceTitle: 'Guardado en este dispositivo',
+  lockNotBackedUp: 'No pudimos guardar una copia del bloqueo parental en tu cuenta. Sigue funcionando en este dispositivo.',
+  saveFailedTitle: 'No se pudo guardar',
+  saveFailedBody: 'No pudimos guardar el bloqueo parental. Inténtalo de nuevo.',
+
+  pinProgressA11y: '{entered} de {total} dígitos ingresados',
+};

@@ -7,6 +7,8 @@ import {
   localPart1VideoPath as sanitizedLocalPart1VideoPath,
 } from './assetSync';
 import { localPart1AudioPath } from './part1Audio';
+import { activityLanguageSuffix } from '../constants/activities';
+import { normalizeNameToken } from '../utils/nameToken';
 
 const CAPTIONS_DIR = `${FileSystem.documentDirectory}captions/`;
 const DEFAULT_PART1_VIDEO_DURATION_SECONDS = 1.1; // Default fallback for HeyGen part 1 clips
@@ -38,8 +40,9 @@ export function localMergedCaptionsPath(
   childName: string
 ): string {
   const safeActivity = (activityKey || 'activity').toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '_') || 'activity';
-  const safeName = (childName || 'child').toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '_') || 'child';
-  return `${CAPTIONS_DIR}${avatarId}_${safeActivity}_merged_${safeName}.json`;
+  // Collision-free for non-Latin names (two Hebrew names must not share one caption track).
+  const safeName = normalizeNameToken((childName || 'child').toString()) || 'child';
+  return `${CAPTIONS_DIR}${avatarId}_${safeActivity}_merged_${safeName}${activityLanguageSuffix(safeActivity)}.json`;
 }
 
 /**

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { DailyProgress } from '../types';
 import { colors, fs, ms, s, vs } from '../theme';
 import StarProgress from './StarProgress';
+import { useT } from '../hooks/useT';
 
 interface DailyProgressCardProps {
   segment: 'morning' | 'evening';
@@ -10,6 +11,7 @@ interface DailyProgressCardProps {
 }
 
 export default function DailyProgressCard({ segment, progress }: DailyProgressCardProps) {
+  const t = useT();
   const isSegmentMorning = segment === 'morning';
   const completed = isSegmentMorning ? progress.morningCompleted : progress.eveningCompleted;
   const total = isSegmentMorning ? progress.morningTotal : progress.eveningTotal;
@@ -17,21 +19,23 @@ export default function DailyProgressCard({ segment, progress }: DailyProgressCa
   const isComplete = completed === total && total > 0;
 
   const emoji = isSegmentMorning ? '🌅' : '🌙';
-  const label = isSegmentMorning ? 'Morning' : 'Evening';
+  const label = t(isSegmentMorning ? 'rewards.morningActivities' : 'rewards.eveningActivities');
+  // The count is bold inside the sentence, so the sentence is split around its placeholder.
+  const [statsBefore, statsAfter = ''] = t('rewards.completedOfTotal', { completed: '{completed}', total }).split('{completed}');
   const bgColor = isSegmentMorning ? '#FFF8E6' : '#E6F2FF';
 
   return (
     <View style={[styles.container, { backgroundColor: bgColor }]}>
       <View style={styles.header}>
         <Text style={styles.emoji}>{emoji}</Text>
-        <Text style={styles.label}>{label} Activities</Text>
-        {isComplete && <Text style={styles.badge}>✓ Complete!</Text>}
+        <Text style={styles.label}>{label}</Text>
+        {isComplete && <Text style={styles.badge}>{t('rewards.segmentComplete')}</Text>}
       </View>
 
       <View style={styles.progressSection}>
         <StarProgress progress={completion} />
         <Text style={styles.statsText}>
-          <Text style={styles.statsBold}>{completed}</Text> / {total} completed
+          {statsBefore}<Text style={styles.statsBold}>{completed}</Text>{statsAfter}
         </Text>
       </View>
     </View>

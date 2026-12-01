@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>KidoCoach — New Captions Review</title>
+<title>KidoCoach — Captions Review</title>
 <style>
   :root { --bg:#0f172a; --panel:#1e293b; --line:#334155; --muted:#94a3b8; --new:#38bdf8; --old:#f59e0b; --word:#facc15; }
   * { box-sizing: border-box; }
@@ -17,7 +17,7 @@
   .stage { position:relative; background:#000; border-radius:18px; overflow:hidden; border:2px solid var(--line); aspect-ratio:9/16; height:100%; max-height:calc(100vh - 230px); flex-shrink:0; }
   .stage video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
   .stage video.hidden { visibility:hidden; }
-  .captionBar { position:absolute; left:0; right:0; bottom:0; padding:10px 16px; background:rgba(0,0,0,.55); text-align:center; font-weight:700; font-size:18px; line-height:23px; min-height:43px; display:none; }
+  .captionBar { position:absolute; left:0; right:0; bottom:0; padding:10px 16px; background:rgba(0,0,0,.55); text-align:center; font-weight:700; font-size:18px; line-height:23px; min-height:43px; display:none; unicode-bidi:plaintext; }
   .captionBar.on { display:block; }
   .captionBar .w { transition:color 40ms; }
   .captionBar .w.said { color:var(--word); }
@@ -95,7 +95,7 @@ const FRAME = 0.04;
 const $ = (id) => document.getElementById(id);
 const v1 = $('v1'), v2 = $('v2'), bar = $('captionBar'), canvas = $('timeline'), ctx = canvas.getContext('2d');
 let key = null, d = null, part = 1, playing = false, lastCueIdx = -2;
-let view = { start: 0, span: 10 };
+let view = { start: 0, span: 10 }, nameEdited = false;
 
 function total() { return d.p1 + d.p2; }
 function now() { return part === 1 ? Math.min(v1.currentTime, d.p1) : d.p1 + v2.currentTime; }
@@ -108,8 +108,9 @@ function load(k) {
   key = k; d = DATA[k];
   document.querySelectorAll('aside button').forEach((b) => b.classList.toggle('active', b.dataset.k === k));
   pause();
-  v1.src = `${k}/${k}_p1.mp4`;
-  v2.src = `${k}/${k}.mp4`;
+  v1.src = d.src1 || `${k}/${k}_p1.mp4`;
+  v2.src = d.src2 || `${k}/${k}.mp4`;
+  if (!nameEdited && d.sampleName) $('name').value = d.sampleName;
   v1.load(); v2.load();
   setPart(1); v1.currentTime = 0;
   view = { start: 0, span: Math.min(total(), 12) };
@@ -154,7 +155,7 @@ v2.addEventListener('ended', () => { pause(); });
 function renderCueTable() {
   const cues = cueSet();
   $('cues').innerHTML = cues.map((c, i) =>
-    `<tr data-i="${i}"><td class="t">${fmt(c.start)}</td><td class="t">${fmt(c.end)}</td><td class="t">${(c.end - c.start).toFixed(2)}s</td><td>${esc(nameOf(c.text))}</td></tr>`
+    `<tr data-i="${i}"><td class="t">${fmt(c.start)}</td><td class="t">${fmt(c.end)}</td><td class="t">${(c.end - c.start).toFixed(2)}s</td><td dir="auto">${esc(nameOf(c.text))}</td></tr>`
   ).join('');
   $('cues').querySelectorAll('tr').forEach((tr) => tr.onclick = () => seek(cues[+tr.dataset.i].start));
 }
@@ -227,7 +228,9 @@ function draw(t) {
       ctx.fillRect(a, y, Math.max(1, b - a - 1), 16); ctx.globalAlpha = 1;
       ctx.save(); ctx.beginPath(); ctx.rect(a, y, b - a - 2, 16); ctx.clip();
       ctx.fillStyle = '#0f172a'; ctx.font = '600 10px -apple-system, sans-serif';
-      ctx.fillText(nameOf(c.text), a + 3, y + 12); ctx.restore();
+      const label = nameOf(c.text), rtl = /[\u0590-\u05FF]/.test(label);
+      ctx.direction = rtl ? 'rtl' : 'ltr';
+      ctx.fillText(label, rtl ? b - 4 : a + 3, y + 12); ctx.restore();
     });
   };
   lane(d.cues, 4, '#38bdf8');
@@ -288,7 +291,7 @@ $('play').onclick = () => (playing ? pause() : play());
 $('restart').onclick = () => { seek(0); };
 $('mode').onchange = () => { renderCueTable(); lastCueIdx = -2; tick(true); };
 $('rate').onchange = applyRate;
-$('name').oninput = () => { renderCueTable(); tick(true); };
+$('name').oninput = () => { nameEdited = true; renderCueTable(); tick(true); };
 $('karaoke').onchange = () => tick(true);
 
 $('list').innerHTML = Object.keys(DATA).sort().map((k) => `<button data-k="${k}">${k.replace(/_/g, ' ')}</button>`).join('');

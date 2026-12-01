@@ -18,6 +18,8 @@ import { defaultDurationMinutes, getActivityMeta, resolveDurationMode } from '..
 import { isValidCachedVideo, ensureActivityVideoReady } from '../services/assetSync';
 import { getOrBuildMergedCaptions, localPart2VideoPath } from '../services/twoPartVideoService';
 import { getReadyMergedVideoPath, ensureMergedActivityVideo } from '../services/videoMerge';
+import { useT } from '../hooks/useT';
+import { IS_RTL } from '../utils/rtl';
 import { colors, CONTENT_MAX_WIDTH, contentColumn, fitCoverBox, fs, ms, s, vs } from '../theme';
 
 type DaySegment = 'morning' | 'evening';
@@ -139,6 +141,7 @@ function VideoStage({
   onRetry,
   onEnded,
 }: VideoStageProps) {
+  const t = useT();
   const [aspectRatio, setAspectRatio] = useState(DEFAULT_ASPECT_RATIO);
   const [currentTime, setCurrentTime] = useState(0);
   const videoBox = useVideoBox(aspectRatio);
@@ -184,8 +187,8 @@ function VideoStage({
       }
     });
 
-    const timeSub = player.addListener('timeUpdate', ({ currentTime: t }) => {
-      setCurrentTime(t);
+    const timeSub = player.addListener('timeUpdate', ({ currentTime: time }) => {
+      setCurrentTime(time);
     });
 
     return () => {
@@ -234,7 +237,7 @@ function VideoStage({
           ]}
           onPress={onRetry}
           activeOpacity={0.85}
-          accessibilityLabel="Replay video"
+          accessibilityLabel={t('player.replayVideo')}
         >
           <MaterialCommunityIcons name="replay" size={ms(30)} color={colors.white} />
         </TouchableOpacity>
@@ -271,6 +274,7 @@ export default function ActivityPlayer({
   showCaptions = true,
   onComplete,
 }: ActivityPlayerProps) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const placeholderBox = useVideoBox(DEFAULT_ASPECT_RATIO);
   const [activityIndex, setActivityIndex] = useState(0);
@@ -450,19 +454,19 @@ export default function ActivityPlayer({
 
       {/* Step counter */}
       <Text style={styles.stepCounter}>
-        Activity {stepNumber} of {totalSteps}
+        {t('player.stepCounter', { step: stepNumber, total: totalSteps })}
       </Text>
 
       {normalizedSteps.length > 1 ? (
         <Text style={styles.subCounter}>
-          Part {activityIndex + 1} of {normalizedSteps.length}
+          {t('player.partCounter', { part: activityIndex + 1, total: normalizedSteps.length })}
         </Text>
       ) : null}
 
       {/* Activity emoji + label */}
       <Text
         style={[styles.emoji, { top: insets.top + vs(12), right: s(16) }]}
-        accessibilityLabel={`${activity.label} activity icon`}
+        accessibilityLabel={t('player.activityIconA11y', { label: activity.label })}
       >
         {activity.emoji}
       </Text>
@@ -498,11 +502,11 @@ export default function ActivityPlayer({
           ]}
         >
           {resolved?.kind === 'unavailable' ? (
-            <Text style={styles.placeholderText}>Video unavailable</Text>
+            <Text style={styles.placeholderText}>{t('player.videoUnavailable')}</Text>
           ) : (
             <>
               <ActivityIndicator size="large" color={activity.color} />
-              <Text style={styles.placeholderText}>Getting your video ready…</Text>
+              <Text style={styles.placeholderText}>{t('player.videoLoading')}</Text>
             </>
           )}
         </View>
@@ -523,10 +527,10 @@ export default function ActivityPlayer({
       >
         <Text style={styles.doneButtonText}>
           {activityIndex < normalizedSteps.length - 1
-            ? '➡️ Next Activity'
+            ? `${IS_RTL ? '⬅️' : '➡️'} ${t('player.nextActivity')}`
             : isFinalRemainingStep
-              ? '🎉 All Done!'
-              : 'Complete Mission!'}
+              ? t('player.allDone')
+              : t('player.completeMission')}
         </Text>
       </TouchableOpacity>
     </ScrollView>

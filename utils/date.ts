@@ -22,10 +22,13 @@ export function calculateAgeFromISO(birthDateISO: string, today: Date = new Date
   return age;
 }
 
-/** Formats a `YYYY-MM-DD` birth date string for display, e.g. "May 14, 2019". */
-export function formatBirthDate(birthDateISO: string): string {
+/**
+ * Formats a `YYYY-MM-DD` birth date string for display, e.g. "May 14, 2019". `locale` is a BCP 47
+ * tag (the app passes its language); omitted = the device's own format.
+ */
+export function formatBirthDate(birthDateISO: string, locale?: string): string {
   const date = new Date(`${birthDateISO}T00:00:00`);
-  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  return date.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 /** ISO `YYYY-MM-DD` for a date exactly `years` before `today`. Used for default/min/max dates. */

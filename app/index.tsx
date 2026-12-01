@@ -52,6 +52,8 @@ import {
 } from '../utils/localImages';
 import { colors, contentColumn, fs, ms, ROUNDED_FONT, s, vs } from '../theme';
 import { requestParentalGate } from '../components/ParentalGate';
+import { useLanguage, useT } from '../hooks/useT';
+import { BACK_CHEVRON } from '../utils/rtl';
 
 function routineHasActivitiesInSegment(routine: Routine, segment: 'morning' | 'evening'): boolean {
   return routine.activityStack.some((_, index) => {
@@ -112,6 +114,8 @@ function HomeScreen({ familyChildren, activeChildId }: {
   const viewedChildName = familyChildren.length > 1
     ? familyChildren.find((child) => childIdOf(child) === childKey)?.childName
     : undefined;
+  const t = useT();
+  const language = useLanguage();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const [userId, setUserId] = useState('');
@@ -376,24 +380,25 @@ function HomeScreen({ familyChildren, activeChildId }: {
   }, [mergedRoutines, childRoutines]);
 
   const assetsReady = Boolean(primaryRoutine) && (
-    isSegmentWarmed(primaryRoutine!.id, segment) || preparedSegmentKey === `${primaryRoutine!.id}:${segment}`
+    isSegmentWarmed(primaryRoutine!.id, segment) || preparedSegmentKey === `${primaryRoutine!.id}:${segment}:${language}`
   );
 
   useEffect(() => {
     if (!primaryRoutine || isSegmentWarmed(primaryRoutine.id, segment)) return;
     // Boot already warmed the segment that was on screen; this covers a segment flip while the
-    // app stays open (e.g. morning → evening) before background prefetch got to it.
+    // app stays open (e.g. morning → evening) before background prefetch got to it, and a
+    // language switch, which un-warms everything (other videos, captions and greetings).
     const routine = primaryRoutine;
     let cancelled = false;
     warmSegmentAssets([routine], segment)
       .catch((err) => console.error('[Home] Asset prep error:', err))
       .finally(() => {
-        if (!cancelled) setPreparedSegmentKey(`${routine.id}:${segment}`);
+        if (!cancelled) setPreparedSegmentKey(`${routine.id}:${segment}:${language}`);
       });
     return () => {
       cancelled = true;
     };
-  }, [primaryRoutine, segment]);
+  }, [primaryRoutine, segment, language]);
 
   // Reset the trophy guard when a new day starts while this screen remains mounted.
   useEffect(() => {
@@ -473,7 +478,7 @@ function HomeScreen({ familyChildren, activeChildId }: {
     return (
       <View style={styles.centered}>
         <ActivityIndicator size="large" color="#5F8F86" />
-        <Text style={styles.loadingText}>Loading routines...</Text>
+        <Text style={styles.loadingText}>{t('home.loadingRoutines')}</Text>
       </View>
     );
   }
@@ -481,7 +486,7 @@ function HomeScreen({ familyChildren, activeChildId }: {
   if (error) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.errorText}>Failed to load routines.</Text>
+        <Text style={styles.errorText}>{t('home.loadFailed')}</Text>
         <Text style={styles.errorSub}>{error.message}</Text>
       </View>
     );
@@ -490,14 +495,14 @@ function HomeScreen({ familyChildren, activeChildId }: {
   if (!primaryRoutine) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.errorText}>No routine found.</Text>
+        <Text style={styles.errorText}>{t('home.noRoutine')}</Text>
         <TouchableOpacity
           style={[styles.primaryButton, !isOnline && styles.offlineDisabled]}
           disabled={!isOnline}
           accessibilityState={{ disabled: !isOnline }}
           onPress={() => { void requestParentalGate().then((passed) => { if (passed) router.push('/parent/create'); }); }}
         >
-          <Text style={styles.primaryButtonText}>Create Routine</Text>
+          <Text style={styles.primaryButtonText}>{t('home.createRoutine')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -533,18 +538,19 @@ function HomeScreen({ familyChildren, activeChildId }: {
              {viewedChildName ? (
                <Text
                  numberOfLines={1}
-                 accessibilityLabel={`${viewedChildName}'s routines`}
+                 // Passed as a new string: React Compiler otherwise can't keep this component's memoization.
+                 accessibilityLabel={t('home.childRoutinesA11y', { name: `${viewedChildName}` })}
                  style={[styles.childName, isEvening && styles.childNameEvening]}
                >
                  {viewedChildName}
                </Text>
              ) : null}
              <Text style={[styles.activitiesProgress, !isEvening && styles.activitiesProgressMorning]}>
-               {completedCount} / {visibleStepIndexes.length}
+               {t('home.progressCount', { done: completedCount, total: visibleStepIndexes.length })}
              </Text>
               {cacheStage === 'warming-assets' ? (
                 <View style={styles.prepBadge}>
-                  <Text style={styles.prepBadgeText}>Preparing media...</Text>
+                  <Text style={styles.prepBadgeText}>{t('home.preparingMedia')}</Text>
                 </View>
               ) : null}
             </View>
@@ -561,7 +567,7 @@ function HomeScreen({ familyChildren, activeChildId }: {
               >
                 {visibleStepIndexes.map((index, listIdx) => {
                   const step = primaryRoutine.activityStack[index] ?? [];
-                  const primaryLabel = step[0] ? getActivityMeta(step[0]).label : 'Activity';
+                  const primaryLabel = step[0] ? getActivityMeta(step[0]).label : t('common.activityFallbackLabel');
                   const stepId = primaryRoutine.stepIds?.[index] ?? `step_${index}`;
                   const done = completedStepIds.has(stepId);
                   const primaryActivityKey = step[0] ?? '';
@@ -619,9 +625,9 @@ function HomeScreen({ familyChildren, activeChildId }: {
                     >
                       <Text style={styles.emptyAddIcon}>＋</Text>
                     </TouchableOpacity>
-                    <Text style={styles.emptyTitle}>No activities yet</Text>
+                    <Text style={styles.emptyTitle}>{t('home.emptyTitle')}</Text>
                     <Text style={styles.emptySub}>
-                      {isOnline ? 'Tap + to add activities for this routine.' : 'Connect to the internet to add activities.'}
+                      {t(isOnline ? 'home.emptyHintOnline' : 'home.emptyHintOffline')}
                     </Text>
                   </View>
                 ) : null}
@@ -661,7 +667,7 @@ function HomeScreen({ familyChildren, activeChildId }: {
             onPress={() => setViewMode('activities')}
             activeOpacity={0.9}
           >
-            <Text style={styles.backToActivitiesText}>‹ Back</Text>
+            <Text style={styles.backToActivitiesText}>{BACK_CHEVRON} {t('common.back')}</Text>
           </TouchableOpacity>
         </>
       ) : null}
@@ -669,13 +675,13 @@ function HomeScreen({ familyChildren, activeChildId }: {
       {viewMode === 'player' && !assetsReady ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color="#5F8F86" />
-          <Text style={styles.loadingText}>Preparing media...</Text>
+          <Text style={styles.loadingText}>{t('home.preparingMedia')}</Text>
           <TouchableOpacity
             style={[styles.primaryButton, { marginTop: vs(14) }]}
             onPress={() => setViewMode('activities')}
             activeOpacity={0.9}
           >
-            <Text style={styles.primaryButtonText}>Back To Activities</Text>
+            <Text style={styles.primaryButtonText}>{t('home.backToActivities')}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
@@ -684,9 +690,9 @@ function HomeScreen({ familyChildren, activeChildId }: {
         <View style={styles.trophyOverlay}>
           <View style={styles.trophyCard}>
             <Text style={styles.trophyEmoji}>{allScopedDone ? '🏆' : '⭐'}</Text>
-            <Text style={styles.trophyTitle}>Amazing, {primaryRoutine.childName}!</Text>
+            <Text style={styles.trophyTitle}>{t('routine.trophyTitle', { name: primaryRoutine.childName })}</Text>
             {rewardStars !== null && rewardStars > 0 ? (
-              <Text style={styles.rewardText}>{rewardStars} {rewardStars === 1 ? 'star' : 'stars'} earned!</Text>
+              <Text style={styles.rewardText}>{t('routine.starsEarned', { count: rewardStars })}</Text>
             ) : null}
             <Text>{'\n'}</Text>
             <TouchableOpacity
@@ -696,7 +702,7 @@ function HomeScreen({ familyChildren, activeChildId }: {
                 setViewMode('activities');
               }}
             >
-              <Text style={styles.primaryButtonText}>Great Job</Text>
+              <Text style={styles.primaryButtonText}>{t('routine.trophyDismiss')}</Text>
             </TouchableOpacity>
           </View>
         </View>

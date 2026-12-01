@@ -8,10 +8,12 @@ import {
 import { completionStorageKey } from '../utils/dailyCompletion';
 import { auth, functions } from './firebase';
 import { scheduleRoutineNotification } from './notifications';
+import { adoptCloudLanguage, restartForLanguage } from './language';
 import { clearLocalParentalLock } from './parentalLock';
 import { clearPendingStars, dropPendingStarsForChild } from './stars';
 import { Routine } from '../types';
 import { parseRoutineId, routineIdFor } from '../utils/children';
+import { t } from '../i18n';
 
 export async function backUpCurrentFamily(): Promise<void> {
   for (const child of await getChildren()) await saveUserProfileDoc(child);
@@ -56,15 +58,18 @@ async function clearLocalChildData(userId: string, childId: string): Promise<voi
 
 export async function recoverSignedInFamily(): Promise<boolean> {
   const user = auth.currentUser;
-  if (!user || user.isAnonymous) throw new Error('Sign in to a linked parent account to recover setup.');
+  if (!user || user.isAnonymous) throw new Error(t('services.recoverSignIn'));
   const localChildren = await getChildren();
-  if (auth.currentUser?.uid !== user.uid) throw new Error('The family account changed during recovery.');
+  if (auth.currentUser?.uid !== user.uid) throw new Error(t('services.familyChangedRecovery'));
   // Keep same-account offline state, but isolate an explicitly switched family before any network work.
   if (!localChildren.length) await clearLocalFamilySession();
   const recovered = await recoverFamily(user.uid);
   if (!recovered.length) return false;
+  // A new device of this account starts in the family's language (reminder text included).
+  const needsRestart = await adoptCloudLanguage(user.uid);
   const snapshot = await primeHomeBootstrap(user.uid);
   await scheduleReminders(snapshot.routines);
+  if (needsRestart) await restartForLanguage();
   return true;
 }
 
@@ -91,7 +96,7 @@ export async function syncSignedInFamily(): Promise<boolean> {
  */
 export async function removeChild(childId: string): Promise<void> {
   const user = auth.currentUser;
-  if (!user) throw new Error('Sign in again before removing a child.');
+  if (!user) throw new Error(t('services.removeChildSignIn'));
   await httpsCallable<{ childId: string }, { removed: true }>(functions, 'removeChild')({ childId });
   if (auth.currentUser?.uid !== user.uid) return;
   await clearLocalChildData(user.uid, childId);
@@ -108,7 +113,7 @@ export async function removeChild(childId: string): Promise<void> {
  */
 export async function resetFamily(): Promise<void> {
   const user = auth.currentUser;
-  if (!user) throw new Error('Sign in again before resetting.');
+  if (!user) throw new Error(t('services.resetSignIn'));
   await httpsCallable<Record<string, never>, { reset: true }>(functions, 'resetFamily')({});
   if (auth.currentUser?.uid !== user.uid) return;
   await clearLocalFamilySession();

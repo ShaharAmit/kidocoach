@@ -81,6 +81,32 @@ New families get a routine composed from these fields (`utils/routineComposer.ts
 
 Other tags in use: `chores`, `bed`, `hydration`, `grooming`, `shoes`, `school`, `reading`, `bedtime`. Without `routine`, the activity is picker-only.
 
+### Languages (Spanish, Hebrew)
+
+English is everything above. A translation of an activity is the same three media files in a language sub-folder, plus its texts in the same details file:
+
+| Upload to | Required | What |
+|---|---|---|
+| `avatars/becky/es/feed_dog_p1.mp4` | ✅ | Part 1 rendered with the Spanish greeting |
+| `avatars/becky/es/feed_dog.mp4` | ✅ | Part 2 with the Spanish narration |
+| `avatars/becky/es/feed_dog_captions.json` | | Spanish subtitles |
+
+```json
+{
+  "label": "Feed the Dog",
+  "part1": { "text": "Doggy time, {name}!", "tone": "encouraging" },
+  "locales": {
+    "es": { "label": "Dar de comer al perro", "subtitle": "¡El desayuno de nuestro amigo peludo!", "part1": { "text": "¡Hora del perrito, {name}!" } },
+    "he": { "label": "להאכיל את הכלב", "part1": { "text": "{name}, הכלב מחכה!" } }
+  }
+}
+```
+
+- The folder name is the language code (`es`, `he`). `en/` is ignored: English stays at the top level.
+- A family using that language gets the translated videos, greeting and captions only when **both videos and `part1.text`** exist for it. Until then the activity plays fully in English (the translated `label` / `subtitle` are still shown).
+- Tone, timing, stars, tags, routine rules and artwork are shared with English.
+- Each language's greeting has its own version: changing the Spanish text regenerates only Spanish greetings.
+
 ## 3. Upload
 
 Use the Firebase console (Storage → folder → *Upload file*), or the CLI:
@@ -93,7 +119,7 @@ gcloud storage cp feed_dog.json feed_dog.png $B/catalog/activities/
 
 You can upload the files in any order. The activity appears in the app once both videos and the details file are uploaded.
 
-**Check:** Firestore → `catalog/activities` → `activities.feed_dog` should list `p1`, `p2` and `captions`. If the details file was rejected, the reason is in `firebase functions:log --only onCatalogAssetFinalized`.
+**Check:** Firestore → `catalog/activities` → `activities.feed_dog` should list `p1`, `p2` and `captions` (translations under `locales.es.assets.becky`). If the details file was rejected, the reason is in `firebase functions:log --only onCatalogAssetFinalized`.
 
 ## Updating
 

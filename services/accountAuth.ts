@@ -19,6 +19,7 @@ import {
 import { httpsCallable } from 'firebase/functions';
 import { auth, ensureAuth, functions } from './firebase';
 import { APPLE_AUTH_DEEP_LINK, buildAppleAuthorizeUrl, parseAppleCallback } from '../utils/appleWebAuth';
+import { t, type TranslationKey } from '../i18n';
 
 export type AccountProvider = 'apple' | 'google';
 
@@ -320,47 +321,47 @@ export function isAccountCancellation(error: unknown): boolean {
 }
 
 export function getAccountErrorMessage(error: unknown): string {
-  if (isAccountCancellation(error)) return 'Sign-in was cancelled.';
+  if (isAccountCancellation(error)) return t('services.authCancelled');
   const code = errorCode(error);
-  const messages: Record<string, string> = {
-    'account/already-registered': 'This session already has a parent account. Sign out before connecting a different account.',
-    'account/session-changed': 'Your account changed during sign-in. Please try again.',
-    'account/in-progress': 'Another account action is in progress. Please wait.',
-    'account/provider-unavailable': 'This sign-in option is not configured or available on this device. Use email instead.',
-    'account/missing-token': 'The sign-in provider did not return a valid identity token. Please try again.',
-    'account/missing-password': 'Enter your password.',
-    'account/apple-web-failed': 'Apple sign-in could not be completed. Please try again.',
-    'account/play-services-unavailable': 'Google Play Services must be installed and up to date to sign in with Google.',
-    'auth/invalid-email': 'Enter a valid email address.',
-    'auth/weak-password': 'Choose a stronger password with at least 6 characters.',
-    'auth/password-does-not-meet-requirements': 'Choose a password that meets the account password requirements.',
-    'auth/email-already-in-use': 'This email already belongs to an account. Use Log In to access it; your current guest data has not been moved.',
-    'auth/credential-already-in-use': 'This sign-in already belongs to another account. Use Log In to access it; your current guest data has not been moved.',
-    'auth/account-exists-with-different-credential': 'An account already exists with this email. Log in using the original sign-in method.',
-    'auth/provider-already-linked': 'This account is already connected. Use Log In instead.',
-    'auth/invalid-credential': 'The email, password, or sign-in credential is invalid. Please try again.',
-    'auth/wrong-password': 'The email or password is incorrect.',
-    'auth/user-not-found': 'The email or password is incorrect.',
-    'auth/user-disabled': 'This account has been disabled. Contact support.',
-    'auth/too-many-requests': 'Too many attempts. Wait a little before trying again.',
-    'auth/network-request-failed': 'Check your internet connection and try again.',
-    'auth/operation-not-allowed': 'This sign-in method is not enabled. Contact support or use another method.',
-    'auth/requires-recent-login': 'Please log in again before changing this account.',
-    'auth/invalid-api-key': 'Account sign-in is not configured correctly. Contact support.',
-    'auth/app-not-authorized': 'This app is not authorized for account sign-in. Contact support.',
-    'auth/missing-or-invalid-nonce': 'Apple sign-in could not be verified. Please try again.',
-    'ERR_REQUEST_NOT_HANDLED': 'Apple sign-in is unavailable. Check your Apple account and try again.',
-    'ERR_REQUEST_FAILED': 'Apple sign-in failed. Please try again.',
-    'ERR_REQUEST_INVALID_RESPONSE': 'Apple sign-in returned an invalid response. Please try again.',
-    'ERR_REQUEST_UNKNOWN': 'Apple sign-in failed. Please try again.',
-    'DEVELOPER_ERROR': 'Google sign-in is not configured correctly. Contact support or use email.',
-    '10': 'Google sign-in is not configured correctly. Contact support or use email.',
+  const messages: Record<string, TranslationKey> = {
+    'account/already-registered': 'services.authAlreadyRegistered',
+    'account/session-changed': 'services.authSessionChanged',
+    'account/in-progress': 'services.authInProgress',
+    'account/provider-unavailable': 'services.authProviderUnavailable',
+    'account/missing-token': 'services.authMissingToken',
+    'account/missing-password': 'services.authMissingPassword',
+    'account/apple-web-failed': 'services.authAppleWebFailed',
+    'account/play-services-unavailable': 'services.authPlayServices',
+    'auth/invalid-email': 'services.authInvalidEmail',
+    'auth/weak-password': 'services.authWeakPassword',
+    'auth/password-does-not-meet-requirements': 'services.authPasswordRequirements',
+    'auth/email-already-in-use': 'services.authEmailInUse',
+    'auth/credential-already-in-use': 'services.authCredentialInUse',
+    'auth/account-exists-with-different-credential': 'services.authDifferentCredential',
+    'auth/provider-already-linked': 'services.authAlreadyLinked',
+    'auth/invalid-credential': 'services.authInvalidCredential',
+    'auth/wrong-password': 'services.authWrongPassword',
+    'auth/user-not-found': 'services.authWrongPassword',
+    'auth/user-disabled': 'services.authUserDisabled',
+    'auth/too-many-requests': 'services.authTooManyRequests',
+    'auth/network-request-failed': 'services.authNetwork',
+    'auth/operation-not-allowed': 'services.authNotAllowed',
+    'auth/requires-recent-login': 'services.authRecentLogin',
+    'auth/invalid-api-key': 'services.authNotConfigured',
+    'auth/app-not-authorized': 'services.authNotAuthorized',
+    'auth/missing-or-invalid-nonce': 'services.authAppleNonce',
+    'ERR_REQUEST_NOT_HANDLED': 'services.authAppleUnavailable',
+    'ERR_REQUEST_FAILED': 'services.authAppleFailed',
+    'ERR_REQUEST_INVALID_RESPONSE': 'services.authAppleInvalidResponse',
+    'ERR_REQUEST_UNKNOWN': 'services.authAppleFailed',
+    'DEVELOPER_ERROR': 'services.authGoogleNotConfigured',
+    '10': 'services.authGoogleNotConfigured',
   };
   if (googleModule && code === googleModule.statusCodes.IN_PROGRESS) {
-    return 'Google sign-in is already in progress. Please wait.';
+    return t('services.authGoogleInProgress');
   }
   if (googleModule && code === googleModule.statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-    return messages['account/play-services-unavailable'];
+    return t('services.authPlayServices');
   }
-  return messages[code] ?? 'Account sign-in failed. Please try again or use a different sign-in method.';
+  return t(messages[code] ?? 'services.authFailed');
 }

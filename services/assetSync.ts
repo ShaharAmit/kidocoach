@@ -7,6 +7,8 @@ import { Routine, ActivityKey, CaptionCue } from '../types';
 import { TTS_AUDIO_ENABLED } from '../constants/featureFlags';
 import { getCatalogAssetRef, getCatalogImageRef } from './activityCatalog';
 import { base64Md5ToHex, CatalogAssetKind, CatalogAssetRef } from '../utils/activityCatalogModel';
+import { activityLanguageSuffix, getActivityLanguage } from '../constants/activities';
+import { DEFAULT_LANGUAGE } from '../i18n';
 
 const VIDEO_DIR = `${FileSystem.documentDirectory}videos/`;
 const AUDIO_DIR = `${FileSystem.documentDirectory}audio/`;
@@ -184,18 +186,21 @@ async function runAssetSync(spec: RemoteAssetSpec): Promise<AssetSyncResult> {
   }
 }
 
-/** Returns the local file path for a video asset (Part 2 / main) */
+/**
+ * Local file path of the Part 2 (main) video, in the activity's current language. Language is part
+ * of the name (`.es`, `.he`; none for English), so switching languages never plays a stale file.
+ */
 export function localVideoPath(activityKey: ActivityKey | string, avatarId: string): string {
   const safeActivity = (activityKey || 'activity').toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '_') || 'activity';
   const safeAvatar = (avatarId || 'becky').toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '_') || 'becky';
-  return `${VIDEO_DIR}${safeAvatar}_${safeActivity}.mp4`;
+  return `${VIDEO_DIR}${safeAvatar}_${safeActivity}${activityLanguageSuffix(safeActivity)}.mp4`;
 }
 
 /** Returns the local file path for Part 1 video */
 export function localPart1VideoPath(activityKey: ActivityKey | string, avatarId: string): string {
   const safeActivity = (activityKey || 'activity').toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '_') || 'activity';
   const safeAvatar = (avatarId || 'becky').toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '_') || 'becky';
-  return `${VIDEO_DIR}${safeAvatar}_${safeActivity}_p1.mp4`;
+  return `${VIDEO_DIR}${safeAvatar}_${safeActivity}_p1${activityLanguageSuffix(safeActivity)}.mp4`;
 }
 
 export async function isValidCachedVideo(localPath: string): Promise<boolean> {
@@ -222,7 +227,7 @@ export function localAudioPath(cacheKey: string): string {
 export function localCaptionsPath(activityKey: ActivityKey | string, avatarId: string): string {
   const safeActivity = (activityKey || 'activity').toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '_') || 'activity';
   const safeAvatar = (avatarId || 'becky').toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '_') || 'becky';
-  return `${CAPTIONS_DIR}${safeAvatar}_${safeActivity}.json`;
+  return `${CAPTIONS_DIR}${safeAvatar}_${safeActivity}${activityLanguageSuffix(safeActivity)}.json`;
 }
 
 async function isValidCachedAudio(localPath: string): Promise<boolean> {
@@ -264,8 +269,11 @@ export function buildAudioCacheKey(
   return `${normalizedName}_${activityKey}_${avatarId}_${toneKey}_${voiceKey}`;
 }
 
+/** English lives directly in the avatar folder; every other language in a `{language}/` sub-folder. */
 function remoteAvatarPath(activityKey: ActivityKey, avatarId: string, suffix: string): string {
-  return `avatars/${avatarId}/${activityKey}${suffix}`;
+  const language = getActivityLanguage(activityKey);
+  const folder = language === DEFAULT_LANGUAGE ? '' : `${language}/`;
+  return `avatars/${avatarId}/${folder}${activityKey}${suffix}`;
 }
 
 async function isValidCaptionsFile(localPath: string): Promise<boolean> {

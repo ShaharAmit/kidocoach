@@ -118,6 +118,7 @@ function harness({ uid = 'family', anonymous = false, remote = null } = {}) {
       scheduleRoutineNotification: async (routine) => { state.scheduled.push(routine.id); return 'local'; },
     },
     [path.join(root, 'services/parentalLock.ts')]: { clearLocalParentalLock: async () => {} },
+    [path.join(root, 'services/language.ts')]: { adoptCloudLanguage: async () => false, restartForLanguage: async () => {} },
   };
   return { auth, items, state, scheduledNotifications, load: loader(mocks) };
 }

@@ -11,6 +11,7 @@ import {
   verifyParentalPin,
 } from '../services/parentalLock';
 import { newGateChallenge, newRecoveryChallenge } from '../utils/parentalChallenge';
+import { useT } from '../hooks/useT';
 
 /**
  * Parental gate for App Store Kids Category (guideline 1.3): an adult-level challenge that must
@@ -42,6 +43,7 @@ interface PendingGate {
 
 /** Mount once at the app root. */
 export function ParentalGateHost() {
+  const t = useT();
   const [pending, setPending] = useState<PendingGate | null>(null);
   const [mode, setMode] = useState<GateMode>('math');
   const [challenge, setChallenge] = useState(newGateChallenge);
@@ -135,7 +137,7 @@ export function ParentalGateHost() {
       if (!correct) {
         setRecoverSolved(0);
         setChallenge(newRecoveryChallenge());
-        setError('That is not right. Please start again with the new question.');
+        setError(t('parentGate.recoverWrongAnswer'));
         return;
       }
       setError('');
@@ -153,7 +155,7 @@ export function ParentalGateHost() {
       return;
     }
     setChallenge(newGateChallenge());
-    setError('That is not right. Please try the new question.');
+    setError(t('parentGate.wrongAnswer'));
   };
 
   const changePin = async (value: string) => {
@@ -172,7 +174,7 @@ export function ParentalGateHost() {
         setLockedUntil(Date.now() + result.remainingMs);
         setNow(Date.now());
       } else {
-        setError(`Wrong PIN. ${result.attemptsLeft} ${result.attemptsLeft === 1 ? 'try' : 'tries'} left.`);
+        setError(t('parentGate.wrongPin', { count: result.attemptsLeft }));
       }
     } finally {
       setVerifying(false);
@@ -186,12 +188,12 @@ export function ParentalGateHost() {
       const { backedUp } = await setParentalLock('pin', pin);
       setLockedUntil(0);
       if (!backedUp) {
-        Alert.alert('Saved on this device', 'We could not back up the new PIN to your account. It still works on this device.');
+        Alert.alert(t('parentGate.savedOnDeviceTitle'), t('parentGate.newPinNotBackedUp'));
       }
       settle(true);
     } catch (err) {
       console.warn('[ParentalGate] PIN reset failed:', err);
-      setError('Could not save the new PIN. Please try again.');
+      setError(t('parentGate.newPinSaveFailed'));
     } finally {
       setSavingPin(false);
     }
@@ -206,20 +208,20 @@ export function ParentalGateHost() {
     <Modal visible={pending !== null} transparent animationType="fade" onRequestClose={() => settle(false)}>
       <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.card} accessibilityViewIsModal>
-          <Text style={styles.title}>{recovering ? 'Reset parent PIN' : 'Parents only'}</Text>
-          {!recovering ? <Text style={styles.body}>{pending?.reason ?? 'Ask a grown-up to continue.'}</Text> : null}
+          <Text style={styles.title}>{recovering ? t('parentGate.resetTitle') : t('parentGate.title')}</Text>
+          {!recovering ? <Text style={styles.body}>{pending?.reason ?? t('parentGate.defaultReason')}</Text> : null}
 
           {mode === 'pin' ? (
             <>
-              <Text style={styles.question}>Enter your parent PIN</Text>
+              <Text style={styles.question}>{t('parentGate.enterPin')}</Text>
               <PinPad value={input} onChange={(value) => void changePin(value)} disabled={locked || verifying} />
               {locked ? (
                 <Text accessibilityRole="alert" style={styles.error}>
-                  Too many wrong tries. Try again in {lockSeconds}s.
+                  {t('parentGate.lockedOut', { count: lockSeconds, seconds: lockSeconds })}
                 </Text>
               ) : null}
               <TouchableOpacity onPress={startRecovery}>
-                <Text style={styles.link}>Forgot PIN?</Text>
+                <Text style={styles.link}>{t('parentGate.forgotPin')}</Text>
               </TouchableOpacity>
             </>
           ) : null}
@@ -227,11 +229,12 @@ export function ParentalGateHost() {
           {mode === 'recover-wait' ? (
             <>
               <Text style={styles.body}>
-                To keep kids out, a PIN reset takes a moment. Next you will answer {RECOVERY_QUESTIONS} harder
-                questions in a row, then choose a new PIN.
+                {t('parentGate.recoverIntro', { count: RECOVERY_QUESTIONS })}
               </Text>
               <Text style={styles.question} accessibilityLiveRegion="polite">
-                {recoverWaiting ? `Reset unlocks in ${recoverSeconds}s` : 'Ready when you are.'}
+                {recoverWaiting
+                  ? t('parentGate.recoverWait', { count: recoverSeconds, seconds: recoverSeconds })
+                  : t('parentGate.recoverReady')}
               </Text>
             </>
           ) : null}
@@ -239,7 +242,9 @@ export function ParentalGateHost() {
           {showsMathInput ? (
             <>
               {mode === 'recover-math' ? (
-                <Text style={styles.body}>Question {recoverSolved + 1} of {RECOVERY_QUESTIONS}</Text>
+                <Text style={styles.body}>
+                  {t('parentGate.recoverProgress', { current: recoverSolved + 1, total: RECOVERY_QUESTIONS })}
+                </Text>
               ) : null}
               <Text style={styles.question}>{challenge.question}</Text>
               <TextInput
@@ -249,7 +254,7 @@ export function ParentalGateHost() {
                 maxLength={3}
                 autoFocus
                 style={styles.input}
-                accessibilityLabel="Answer"
+                accessibilityLabel={t('parentGate.answerA11y')}
               />
             </>
           ) : null}
@@ -258,7 +263,7 @@ export function ParentalGateHost() {
             <NewPinEntry
               saving={savingPin}
               onSubmit={(pin) => void saveNewPin(pin)}
-              backLabel="Cancel"
+              backLabel={t('common.cancel')}
               onBack={() => settle(false)}
               style={styles.newPin}
             />
@@ -268,11 +273,11 @@ export function ParentalGateHost() {
           {mode !== 'recover-pin' ? (
             <View style={styles.row}>
               <TouchableOpacity style={styles.secondary} onPress={() => settle(false)}>
-                <Text style={styles.secondaryText}>Cancel</Text>
+                <Text style={styles.secondaryText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               {showsMathInput ? (
                 <TouchableOpacity style={[styles.primary, !input && styles.disabled]} disabled={!input} onPress={submitMath}>
-                  <Text style={styles.primaryText}>Continue</Text>
+                  <Text style={styles.primaryText}>{t('common.continue')}</Text>
                 </TouchableOpacity>
               ) : null}
               {mode === 'recover-wait' ? (
@@ -281,7 +286,7 @@ export function ParentalGateHost() {
                   disabled={recoverWaiting}
                   onPress={startRecoveryQuestions}
                 >
-                  <Text style={styles.primaryText}>Continue</Text>
+                  <Text style={styles.primaryText}>{t('common.continue')}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>

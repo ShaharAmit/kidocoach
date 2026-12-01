@@ -3,6 +3,7 @@
 
   build   Align one activity's script to its Part 2 voice and write captions + review data.
   player  (Re)build the review player for every activity folder under --out.
+  archive Write a self-contained player.html into an archive folder (next to part1.mp4/part2.mp4).
 
 Timeline contract (services/twoPartVideoService.ts → buildAndCacheMergedCaptions):
   cue[0]   Part 1 greeting, exactly [0, Part 1 video duration]
@@ -30,12 +31,30 @@ MIN_SHOW = 0.80
 PEAKS_PER_SEC = 100
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-NO_BREAK_AFTER = {
-    "a", "an", "the", "and", "or", "but", "of", "for", "to", "into", "on", "in", "at", "with",
-    "such", "your", "our", "my", "their", "those", "these", "this", "that", "some", "any",
-    "so", "big", "nice", "very", "super", "if", "as", "all", "by", "out", "up", "look", "like",
+# Per language: words a cue must not end on, and words a cue may start with.
+NO_BREAK_AFTER_BY_LANG = {
+    "en": {
+        "a", "an", "the", "and", "or", "but", "of", "for", "to", "into", "on", "in", "at", "with",
+        "such", "your", "our", "my", "their", "those", "these", "this", "that", "some", "any",
+        "so", "big", "nice", "very", "super", "if", "as", "all", "by", "out", "up", "look", "like",
+    },
+    "es": {
+        "a", "al", "de", "del", "el", "la", "los", "las", "un", "una", "unos", "unas", "y", "o", "pero",
+        "en", "con", "por", "para", "que", "si", "tu", "tus", "su", "sus", "mi", "mis", "nuestro", "nuestra",
+        "nuestros", "ese", "esa", "esos", "esas", "este", "esta", "muy", "tan", "súper", "más", "como",
+        "hasta", "sobre", "sin", "qué", "se", "te", "le", "lo", "nos", "es", "vamos",
+    },
+    "he": {
+        "את", "של", "על", "עם", "אל", "כמו", "כדי", "או", "אבל", "גם", "כל", "עד", "אם", "זה", "הכי",
+        "כך", "כמה", "איזה", "איזו", "עוד", "לא", "בואו",
+    },
 }
-CONJ = {"and", "but", "so", "or", "to", "into", "while", "before", "after", "with", "like"}
+CONJ_BY_LANG = {
+    "en": {"and", "but", "so", "or", "to", "into", "while", "before", "after", "with", "like"},
+    "es": {"y", "o", "pero", "para", "con", "mientras", "antes", "después", "como", "hasta"},
+    "he": {"או", "אבל", "כדי", "עם", "כמו", "לפני", "אחרי", "עד", "גם"},
+}
+NO_BREAK_AFTER, CONJ = NO_BREAK_AFTER_BY_LANG["en"], CONJ_BY_LANG["en"]
 
 
 # ---------------------------------------------------------------- media helpers
@@ -67,8 +86,8 @@ def peaks(path, dur):
 
 def norm(w):
     w = w.lower().replace("’", "'")
-    w = {"'em": "them"}.get(w.strip(".,!?;:\"…"), w)
-    return re.sub(r"[^a-z0-9']", "", w)
+    w = {"'em": "them"}.get(w.strip(".,!?;:\"…¡¿"), w)
+    return re.sub(r"[^\w']", "", w).replace("_", "")
 
 
 def load_script(path, fixes):
@@ -274,6 +293,9 @@ def validate(cues, p1, total):
 def cmd_build(a):
     import whisperx  # heavy import only for build
 
+    global NO_BREAK_AFTER, CONJ
+    NO_BREAK_AFTER, CONJ = NO_BREAK_AFTER_BY_LANG[a.lang], CONJ_BY_LANG[a.lang]
+
     key = a.key
     if not re.fullmatch(r"[a-z0-9_]+", key):
         sys.exit("--key must be the canonical activity key ([a-z0-9_]+)")
@@ -291,12 +313,12 @@ def cmd_build(a):
         audio = whisperx.load_audio(wav)
 
     print(f"[{key}] transcribing Part 2 ({p2:.2f}s) with Whisper {a.model}…", flush=True)
-    model = whisperx.load_model(a.model, "cpu", compute_type="int8", language="en")
-    asr = model.transcribe(audio, batch_size=8, language="en")
+    model = whisperx.load_model(a.model, "cpu", compute_type="int8", language=a.lang)
+    asr = model.transcribe(audio, batch_size=8, language=a.lang)
     asr_text = " ".join(s["text"].strip() for s in asr["segments"])
     print(f"[{key}] ASR: {asr_text}")
 
-    align_model, meta = whisperx.load_align_model(language_code="en", device="cpu")
+    align_model, meta = whisperx.load_align_model(language_code=a.lang, device="cpu")
     aligned = whisperx.align(asr["segments"], align_model, meta, audio, "cpu")
     asr_words = [w for w in aligned["word_segments"] if "start" in w]
 
@@ -335,6 +357,7 @@ def cmd_build(a):
         "p1": p1, "p2": p2, "cues": cues, "old": old,
         "words": [{"w": w["word"], "s": round(p1 + w["start"], 3), "e": round(p1 + w["end"], 3), "c": word_cue[i]} for i, w in enumerate(words)],
         "peaks": peaks(a.p1, p1) + peaks(a.p2, p2),
+        "lang": a.lang, "sampleName": a.sample_name,
     }
     json.dump(review, open(f"{out}/_review.json", "w"), separators=(",", ":"), ensure_ascii=False)
 
@@ -344,6 +367,8 @@ def cmd_build(a):
         sys.exit(f"[{key}] VALIDATION FAILED:\n  " + "\n  ".join(errs))
     print(f"[{key}] OK — {len(cues)} cues, video {p1 + p2:.3f}s → {out}")
     cmd_player(a)
+    if a.archive:
+        write_archive_player(out, os.path.expanduser(a.archive))
 
 
 def cmd_player(a):
@@ -360,6 +385,35 @@ def cmd_player(a):
     print(f"player: {os.path.join(a.out, 'index.html')} ({len(data)} activities)")
 
 
+def write_archive_player(review_dir, dest, sample_name=None):
+    """Self-contained player.html (data inlined) that plays dest/part1.mp4 → dest/part2.mp4."""
+    review_dir = review_dir.rstrip("/")
+    key = os.path.basename(review_dir)
+    review = json.load(open(os.path.join(review_dir, "_review.json")))
+    for part, want in (("part1.mp4", review["p1"]), ("part2.mp4", review["p2"])):
+        f = os.path.join(dest, part)
+        if not os.path.isfile(f):
+            sys.exit(f"[{key}] {f} is missing: archive the transcoded videos first")
+        if abs(probe(f) - want) > 0.05:
+            sys.exit(f"[{key}] {f} is {probe(f):.3f}s but the captions were built on {want:.3f}s: wrong file?")
+    review.update(src1="part1.mp4", src2="part2.mp4")
+    if sample_name:
+        review["sampleName"] = sample_name
+    data = json.dumps({key: review}, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+    html = open(os.path.join(HERE, "player.html")).read()
+    tag = '<script src="captions_data.js"></script>'
+    if tag not in html:
+        sys.exit("player.html no longer loads captions_data.js; update write_archive_player")
+    html = html.replace(tag, f"<script>window.CAPTIONS_DATA = {data};</script>")
+    with open(os.path.join(dest, "player.html"), "w") as f:
+        f.write(html)
+    print(f"archive player: {os.path.join(dest, 'player.html')}")
+
+
+def cmd_archive(a):
+    write_archive_player(os.path.expanduser(a.review), os.path.expanduser(a.dest), a.sample_name)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -374,11 +428,18 @@ def main():
     b.add_argument("--old", help="previous captions .json, shown as the 'old' lane in the player")
     b.add_argument("--out", required=True, help="output root, e.g. ~/workspace/kidocoach-assets/new_captions")
     b.add_argument("--model", default="large-v3")
-    b.add_argument("--sample-name", default="Liam", help="name used in .srt/.vtt previews")
+    b.add_argument("--lang", default="en", choices=sorted(CONJ_BY_LANG), help="spoken language of the clips (default en)")
+    b.add_argument("--sample-name", default="Liam", help="name used in .srt/.vtt previews and the player")
+    b.add_argument("--archive", help="archive folder (routines/KEY/option_x/{lang}) to also get a self-contained player.html")
     b.set_defaults(fn=cmd_build)
     pl = sub.add_parser("player")
     pl.add_argument("--out", required=True)
     pl.set_defaults(fn=cmd_player)
+    ar = sub.add_parser("archive", help="self-contained player.html in an archive folder")
+    ar.add_argument("--review", required=True, help="review folder written by build, e.g. new_captions/he/wake_up")
+    ar.add_argument("--dest", required=True, help="archive folder with part1.mp4 + part2.mp4")
+    ar.add_argument("--sample-name", help="name shown for {{name}} (default: the one given to build)")
+    ar.set_defaults(fn=cmd_archive)
     a = p.parse_args()
     if getattr(a, "out", None):
         a.out = os.path.expanduser(a.out)

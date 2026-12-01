@@ -139,6 +139,22 @@ test('the server hardcodes no activities and the seed matches the recording mani
       entry.id
     );
   }
+
+  // Translations are separate files in the same format; each script follows its English one.
+  const sampleNames = { es: 'Mateo', he: 'יונתן' };
+  for (const [lang, name] of Object.entries(sampleNames)) {
+    const translated = JSON.parse(fs.readFileSync(path.join(root, `docs/routines_manifest.${lang}.json`), 'utf8'));
+    for (const entry of translated) {
+      const source = manifest.find((e) => e.id === entry.id);
+      assert.ok(source && entry.title, `${lang}: ${entry.id} has no English script`);
+      for (const [opt, o] of Object.entries(entry).filter(([k]) => k.startsWith('opt_'))) {
+        assert.ok(source[opt], `${lang}: ${entry.id}.${opt} has no English script`);
+        assert.deepEqual([o.p1.prompt, o.p2.prompt], [source[opt].p1.prompt, source[opt].p2.prompt], `${lang}: ${entry.id}.${opt} tone`);
+        assert.equal(o.p1.text.split(name).length, 2, `${lang}: ${entry.id}.${opt} p1`);
+        assert.ok(o.p2.text && !o.p2.text.includes(name), `${lang}: ${entry.id}.${opt} p2`);
+      }
+    }
+  }
 });
 
 function catalogEntry(overrides = {}) {

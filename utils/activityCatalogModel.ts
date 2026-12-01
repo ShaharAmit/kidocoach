@@ -1,6 +1,7 @@
 import type { ActivityDefinition, ActivityTimeOfDay } from '../types/activityDefinition';
 import type { ActivityKey, DurationMode, ToneOption } from '../types';
 import { parseActivityTags, parseRoutineRules } from './routineComposer';
+import { DEFAULT_LANGUAGE, type Language } from '../i18n/languages';
 
 /**
  * Pure model for the Firestore `catalog/activities` document (no Firebase imports, so it is unit
@@ -65,20 +66,58 @@ export function compareAppVersions(a: string, b: string): number {
   return 0;
 }
 
-/** Greeting shown for an entry that has no `part1` yet (it can't be selected anyway). */
-const FALLBACK_PART1_TEXT = 'All right, {name}!';
+/** Texts for entries that omit them. The app passes its translations (the website stays English). */
+export interface CatalogFallbackTexts {
+  subtitle: string;
+  greeting: string;
+}
+
+const DEFAULT_FALLBACK_TEXTS: CatalogFallbackTexts = {
+  subtitle: "Let's do it together!",
+  greeting: 'All right, {name}!',
+};
+
+type AvatarAssets = Record<string, Partial<Record<CatalogAssetKind, CatalogAssetRef>>>;
+
+function parseAvatarAssets(value: unknown): AvatarAssets {
+  const assets: AvatarAssets = {};
+  if (!isRecord(value)) return assets;
+  for (const [avatar, kinds] of Object.entries(value)) {
+    if (!isRecord(kinds)) continue;
+    const parsed: Partial<Record<CatalogAssetKind, CatalogAssetRef>> = {};
+    for (const kind of ['p1', 'p2', 'captions'] as CatalogAssetKind[]) {
+      const ref = parseAssetRef(kinds[kind]);
+      if (ref) parsed[kind] = ref;
+    }
+    assets[avatar] = parsed;
+  }
+  return assets;
+}
+
+function part1Version(part1: Record<string, unknown>): number {
+  return typeof part1.version === 'number' && Number.isInteger(part1.version) && part1.version >= 1
+    ? part1.version
+    : 1;
+}
 
 /**
  * Builds the activity definitions from the remote catalog alone (the app bundles none). An
  * activity is selectable only when it is enabled, supported by this app build, and has Part 1 +
  * Part 2 videos for `avatarId` — so a half-finished upload never shows up as a broken option.
+ *
+ * `language` (ADR-028): names and subtitles use `locales.{language}` when present. The media set
+ * (videos, captions, greeting text and version) switches to that language only when it is
+ * complete for the activity (Part 1, Part 2 and greeting text); otherwise the activity stays
+ * fully English, so a video never plays with a greeting in another language.
  */
 export function parseActivityCatalog(
   raw: unknown,
-  options: { appVersion: string; avatarId?: string }
+  options: { appVersion: string; avatarId?: string; language?: Language; fallbackTexts?: CatalogFallbackTexts }
 ): ParsedCatalog | null {
   if (!isRecord(raw) || !isRecord(raw.activities)) return null;
   const avatarId = options.avatarId ?? DEFAULT_CATALOG_AVATAR_ID;
+  const language = options.language ?? DEFAULT_LANGUAGE;
+  const fallback = options.fallbackTexts ?? DEFAULT_FALLBACK_TEXTS;
 
   const definitions: ActivityDefinition[] = [];
   const assets: ParsedCatalog['assets'] = {};
@@ -86,29 +125,26 @@ export function parseActivityCatalog(
 
   for (const [key, entry] of Object.entries(raw.activities)) {
     if (!ACTIVITY_KEY_PATTERN.test(key) || !isRecord(entry)) continue;
+    const locale = language !== DEFAULT_LANGUAGE && isRecord(entry.locales) && isRecord(entry.locales[language])
+      ? (entry.locales[language] as Record<string, unknown>)
+      : null;
+    const localePart1 = locale && isRecord(locale.part1) ? locale.part1 : {};
+    const localeAssets = locale ? parseAvatarAssets(locale.assets) : {};
+    const localized = Boolean(str(localePart1.text) && localeAssets[avatarId]?.p1 && localeAssets[avatarId]?.p2);
     const part1 = isRecord(entry.part1) ? entry.part1 : {};
+    const spoken = localized ? localePart1 : part1;
 
-    const entryAssets: ParsedCatalog['assets'][string] = {};
-    if (isRecord(entry.assets)) {
-      for (const [avatar, kinds] of Object.entries(entry.assets)) {
-        if (!isRecord(kinds)) continue;
-        const parsed: Partial<Record<CatalogAssetKind, CatalogAssetRef>> = {};
-        for (const kind of ['p1', 'p2', 'captions'] as CatalogAssetKind[]) {
-          const ref = parseAssetRef(kinds[kind]);
-          if (ref) parsed[kind] = ref;
-        }
-        entryAssets[avatar] = parsed;
-      }
-    }
+    const entryAssets = localized ? localeAssets : parseAvatarAssets(entry.assets);
     assets[key] = entryAssets;
     const image = parseAssetRef(entry.image);
     if (image) images[key] = image;
 
-    const label = str(entry.label, 60);
+    const label = str(locale?.label, 60) ?? str(entry.label, 60);
     // The server only speaks greetings it finds in the catalog, so selectability requires the
     // entry's own greeting text.
-    const remotePart1Text = str(part1.text);
-    const part1Text = remotePart1Text ?? FALLBACK_PART1_TEXT;
+    const remotePart1Text = str(spoken.text);
+    // Shown only for an entry that has no `part1` yet (it can't be selected anyway).
+    const part1Text = remotePart1Text ?? fallback.greeting;
     const minAppVersion = str(entry.minAppVersion, 20);
     const supported = !minAppVersion || compareAppVersions(options.appVersion, minAppVersion) >= 0;
     const media = entryAssets[avatarId];
@@ -122,7 +158,7 @@ export function parseActivityCatalog(
       key,
       label,
       emoji: str(entry.emoji, 16) ?? '⭐',
-      subtitle: str(entry.subtitle) ?? "Let's do it together!",
+      subtitle: str(locale?.subtitle) ?? str(entry.subtitle) ?? fallback.subtitle,
       timeOfDay: TIMES.includes(entry.timeOfDay as ActivityTimeOfDay)
         ? (entry.timeOfDay as ActivityTimeOfDay)
         : 'general',
@@ -139,11 +175,10 @@ export function parseActivityCatalog(
       order: typeof entry.order === 'number' && Number.isFinite(entry.order) ? entry.order : 1000,
       part1Text,
       part1Tone: TONES.includes(part1.tone as ToneOption) ? (part1.tone as ToneOption) : 'encouraging',
-      part1Version: typeof part1.version === 'number' && Number.isInteger(part1.version) && part1.version >= 1
-        ? part1.version
-        : 1,
-      promptText: str(entry.promptText, 300) ?? part1Text,
+      part1Version: part1Version(spoken),
+      promptText: str(locale?.promptText, 300) ?? (localized ? part1Text : str(entry.promptText, 300) ?? part1Text),
       selectable: entry.enabled !== false && supported && Boolean(remotePart1Text && media?.p1 && media?.p2),
+      ...(localized ? { language } : {}),
       tags: parseActivityTags(entry.tags) ?? [],
       routine: parseRoutineRules(entry.routine) ?? {},
     });

@@ -24,6 +24,8 @@ import { colors, contentColumn, fs, ms, s, vs } from '../theme';
 import { requestParentalGate } from '../components/ParentalGate';
 import DayNightTransition from '../components/DayNightTransition';
 import { useIsOnline } from '../hooks/useIsOnline';
+import { useT } from '../hooks/useT';
+import { t as translateNow } from '../i18n';
 
 const PAID_STATUS_BOOT_BUDGET_MS = 5000;
 // Children added or removed on another device; past this, boot uses the family already on this one.
@@ -59,14 +61,15 @@ async function refreshPaidStatusWithinBootBudget(): Promise<boolean> {
 }
 
 export default function LoadingScreen() {
+  const t = useT();
   const params = useLocalSearchParams<{ mode?: string }>();
   const isPostQuestionnaire = params.mode === 'generating_experience';
   const isWarmStart = isPostQuestionnaire;
 
   const progressAnim = useRef(new Animated.Value(0)).current;
   const [progress, setProgress] = useState(isWarmStart ? 15 : 0);
-  const [stage, setStage] = useState(
-    isWarmStart ? 'Generating experience...' : 'Starting...'
+  const [stage, setStage] = useState(() =>
+    translateNow(isWarmStart ? 'loading.generatingExperience' : 'loading.starting')
   );
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -86,7 +89,7 @@ export default function LoadingScreen() {
     async function run() {
       try {
         if (!isWarmStart) {
-          setStage('Signing in...');
+          setStage(translateNow('loading.signingIn'));
           setProgress(15);
           await requestNotificationPermissions();
         }
@@ -97,7 +100,7 @@ export default function LoadingScreen() {
         const catalogRefresh = refreshActivityCatalog();
         let profile = await getChildProfile();
         if (!profile && !user.isAnonymous) {
-          setStage('Recovering saved family...');
+          setStage(translateNow('loading.recoveringFamily'));
           await recoverSignedInFamily();
           profile = await getChildProfile();
         }
@@ -122,13 +125,13 @@ export default function LoadingScreen() {
         await catalogRefresh;
         if (!hasActivityCatalog()) {
           if (!isCancelled) {
-            setError('Connect to the internet to load your activities, then try again.');
+            setError(translateNow('loading.connectToLoad'));
           }
           return;
         }
 
         if (!isWarmStart && route === '/onboarding/welcome') {
-          setStage('Preparing your coach...');
+          setStage(translateNow('loading.preparingCoach'));
           setProgress(35);
           await downloadWelcomeAssets().catch((err) => {
             console.warn('[Loading] Welcome asset download error:', err);
@@ -136,7 +139,7 @@ export default function LoadingScreen() {
         }
 
         if (onboardingDone && isPaid) {
-          setStage('Generating experience...');
+          setStage(translateNow('loading.generatingExperience'));
           setProgress(50);
 
           await bootstrap;
@@ -189,7 +192,7 @@ export default function LoadingScreen() {
           }
         }
 
-        setStage('Ready!');
+        setStage(translateNow('loading.ready'));
         setProgress(100);
 
         if (isCancelled) return;
@@ -199,7 +202,7 @@ export default function LoadingScreen() {
       } catch (err) {
         console.warn('[Loading] Failed to initialize app:', err);
         if (!isCancelled) {
-          setError('Could not load your family. Check your connection and try again.');
+          setError(translateNow('loading.loadFailed'));
         }
       }
     }
@@ -220,7 +223,7 @@ export default function LoadingScreen() {
     <DayNightTransition>
       <View style={styles.sceneContent}>
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Building {'\n'}your day &amp; night</Text>
+          <Text style={styles.cardTitle}>{t('loading.title')}</Text>
           <Text style={styles.cardStage}>{stage}</Text>
 
           <View style={styles.barTrack}>
@@ -232,7 +235,7 @@ export default function LoadingScreen() {
             <>
               <Text style={styles.cardStage}>{error}</Text>
               <TouchableOpacity onPress={() => { setError(''); setAttempt((value) => value + 1); }}>
-                <Text style={styles.percent}>Try again</Text>
+                <Text style={styles.percent}>{t('common.tryAgain')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 disabled={!isOnline}
@@ -240,7 +243,7 @@ export default function LoadingScreen() {
                 style={{ opacity: isOnline ? 1 : 0.45 }}
                 onPress={() => { void requestParentalGate().then((passed) => { if (passed) router.replace('/profile'); }); }}
               >
-                <Text style={styles.percent}>Parent sign in</Text>
+                <Text style={styles.percent}>{t('loading.parentSignIn')}</Text>
               </TouchableOpacity>
             </>
           ) : null}

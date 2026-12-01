@@ -1,4 +1,5 @@
 import type { ActivityKey, DurationMode, ToneOption } from './index';
+import type { Language } from '../i18n/languages';
 
 export type ActivityTimeOfDay = 'morning' | 'evening' | 'general';
 export type RoutineSegment = 'morning' | 'evening';
@@ -30,6 +31,11 @@ export interface ActivityDefinition {
   part1Version: number;
   promptText: string;
   selectable: boolean;
+  /**
+   * Language of this activity's videos, captions and greeting. English unless the catalog has the
+   * family's language complete for it (ADR-028). Absent = English.
+   */
+  language?: Language;
   tags: string[];
   routine: Partial<Record<RoutineSegment, RoutinePlacement>>;
 }

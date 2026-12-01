@@ -123,6 +123,7 @@ Post-setup core flow:
 - "Reset App" calls `clearChildProfile()` + `clearDebugHomeAccess()` then navigates to `/onboarding/welcome`.
 - Subscribes to `subscribeAssetCacheStatus()` to show live progress label.
 - "Children" card: lists up to 4 children, switches the one being viewed, adds one (`/onboarding/questionnaire?child=new`, online only) and removes one (`removeChild`, online only, never the last).
+- "Language" card: English / Español / עברית (`changeLanguage`). Switching to or from Hebrew restarts the app after a confirmation (layout direction). Disabled offline: only the chosen language's media is downloaded (ADR-029).
 - "Parent lock" re-verifies with the current method (`requestParentalGate(...)`), then opens `ParentLockSetup` in a modal.
 
 ### Add Routine (`app/parent/create.tsx`)
@@ -198,6 +199,12 @@ Post-setup core flow:
 
 **`mobileVideoCache.ts`** — `getOrExtractMobilePoster(localVideoUri)` generates a JPEG thumbnail at 50 ms via `expo-video-thumbnails` and persists it alongside the video file (`.mp4` → `.jpg`). Fast-paths on subsequent calls by checking if the `.jpg` already exists. Used by `welcome.tsx` to show a poster frame during video engine initialization.
 
+**`language.ts`** — Family language (ADR-028). `loadLanguage()` (root layout, before the first render), `changeLanguage()` (Settings; saves to AsyncStorage `app_language_v1`, backs up to `users/{uid}.language`, re-creates reminders, restarts the app when the layout direction changes), `adoptCloudLanguage()` (new device of a linked account).
+
+### `i18n/`
+
+**`index.ts`** — `t(key, params)`, `translate(lang, key, params)`, `getLanguage()` / `setLanguage()` / `subscribeLanguage()`. Pure TypeScript, typed keys (`'<namespace>.<name>'`). Tables in `i18n/locales/{en,es,he}/<namespace>.ts`; English is the source and the other two are typed against it. Components use `useT()` / `useLanguage()` from `hooks/useT.ts`. Never hardcode user-visible text, and never call `t()` at module load.
+
 ### `types/`
 
 **`index.ts`** — Shared TypeScript types for the entire app. Key types: `ActivityKey` (`string` matching `[a-z0-9_]+` — activities come from the cloud catalog), `Routine`, `ChildProfile`, `AudioCacheEntry`, `ActivityMeta`. Utility functions: `normalizeActivityStack()` (coerces `string[]` or `string[][]` to `ActivityStep[]`) and `normalizeStepTimes()` (pads/trims the times array to match stack length).
@@ -236,4 +243,4 @@ Post-setup core flow:
 | `affiliate_commissions` | Paddle `txn_` id | Commission ledger: `pending → approved → paid`, `void`; refunds tracked in `reversed` (server-only) |
 | `paddle_events` | Paddle `evt_` id | Webhook dedupe markers, 90-day TTL (server-only) |
 | `analytics_deletions` | `{uid}` | Deleted accounts awaiting GA4/BigQuery erasure by the daily `processAnalyticsDeletions`; removed when done (server-only) |
-| `catalog` | `activities` | Activity catalog: `activities.{key}` = metadata, `part1 {text, tone, version}`, `image`, `assets.{avatarId}.{p1,p2,captions}` = `{path, generation, md5, size}`. Signed-in read; written only by Storage triggers / seed script |
+| `catalog` | `activities` | Activity catalog: `activities.{key}` = metadata, `part1 {text, tone, version}`, `image`, `assets.{avatarId}.{p1,p2,captions}` = `{path, generation, md5, size}`, `locales.{lang}` = translated `label`, `subtitle`, `part1 {text, version}`, `assets` (ADR-028). Signed-in read; written only by Storage triggers / seed script |

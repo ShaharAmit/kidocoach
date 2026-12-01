@@ -11,6 +11,19 @@ Deliverables per activity `KEY`: `KEY_p1.mp4` (greeting, ~2–4 s), `KEY.mp4` (P
 
 MCP tools are deferred. Load them with the tool search before use (`gemini-tts-generate_tts`, `heygen-create_asset_upload`, `heygen-complete_asset_upload`, `heygen-create_video_from_avatar`, `heygen-get_video`, `heygen-create_photo_avatar`, `heygen-get_avatar_creation_status`).
 
+## Languages
+
+English is the original; Spanish (`es`) and Hebrew (`he`) follow it. Each language has its own files and is never merged into or written over another:
+
+| | English | `es` / `he` |
+|---|---|---|
+| Script | `docs/routines_manifest.json` | `docs/routines_manifest.{lang}.json` (same format) |
+| Sample name | Jonathan | Mateo / יונתן |
+| Archive | `routines/KEY/option_a/en/` | `routines/KEY/option_a/{lang}/` |
+| Published | `avatars/becky/KEY…` | `avatars/becky/{lang}/KEY…` + `locales.{lang}` in `KEY.json` (ADR-028) |
+
+Every step below takes `--lang` (default `en`). For a translation, run Steps 0–6 again with `--lang es` / `--lang he`. A language isn't done until **every** activity has gone through Step 6. Producing only TTS, or one sample activity, is a stopping point to report, not a finished language (see *Status*). Translation rules (child's ear, no gendered address in Hebrew, same tone and length) are in `docs/TTS_HEYGEN_PIPELINE.md` → Languages.
+
 ## Step 0: Script the activity in `docs/routines_manifest.json` (always first)
 
 The manifest is the **single source of text** for the activity. TTS, captions and the catalog details JSON all read from it, so the voice, the subtitles and the greeting can't drift apart. Turn the user's paragraph into an entry with the helper (it validates the input and keeps the file's format):
@@ -25,8 +38,9 @@ python3 $M add --id feed_dog --title "Feed the Dog" --prompt Encouraging \
 - `--p2` is the user's paragraph, edited only to make it speakable: it's read **verbatim**, so remove stage directions, emoji, bullets and the child's name, and expand symbols ("&" → "and"). Show the user the final text if you changed anything.
 - `--p1` is a short greeting (spoken in 2–4 s) containing `{name}`. It's stored with the sample name `Jonathan`. If the user gave none, propose one in the existing style ("Toothbrush time, {name}!").
 - `--prompt`: `Encouraging` (default), `Cheerful`, or `Relaxing` (evening/bedtime). These map to the catalog tone `encouraging`/`cheerful`/`calm`.
+- Translation → the same command with `--lang es|he`, a translated `--title`, `--p1` and `--p2`. The English script must exist first; the tone is taken from it.
 - Alternative script → `--option b` (stored as `opt_b`, archived as `option_b/`). Rewriting an existing option → `--replace`.
-- `python3 $M show --id KEY` prints the exact TTS texts and the derived catalog `part1` `{text, tone}`. Use them **verbatim** in every later step.
+- `python3 $M show --id KEY [--lang es]` prints the exact TTS texts and the derived catalog `part1` `{text, tone}`. Use them **verbatim** in every later step.
 - Run `npm test`. `tests/activityCatalog.test.cjs` validates the manifest against the catalog seed (`functions/scripts/activity-catalog.seed.json`); the app bundles no activities.
 
 ## Step 1: TTS (Gemini)
@@ -36,7 +50,9 @@ python3 $M add --id feed_dog --title "Feed the Dog" --prompt Encouraging \
 - Part 1 text = `python3 $M text --id KEY --part p1` (e.g. `Doggy time, Jonathan!`). Part 2 text = `python3 $M text --id KEY --part p2`.
 - Style from the manifest `prompt`: Encouraging → "encouraging and supportive, speaking warmly to a young child". Cheerful → "energetic, cheerful and motivating". Relaxing → "calm, soft and soothing bedtime tone".
 - For ≈40 s+ Part 2 scripts, add to the style: "at a slightly slower, relaxed pace with short pauses between sentences".
-- Save the returned WAV as-is (no re-wrapping): `routines/KEY/option_x/part1.wav`, `part2.wav`.
+- Save the returned WAV as-is (no re-wrapping): `routines/KEY/option_x/{lang}/part1.wav`, `part2.wav`.
+- Batch or translated clips: `node .github/skills/activity-media-pipeline/scripts/tts.js --id KEY --lang he --part p2 --out …/he/part2.wav [--slow]` reads the manifest and sends the runtime's exact request (needs `gcloud auth application-default login`). The style stays in English for every language.
+- You can't hear the clip, so transcribe it (`faster_whisper`, `language=<lang>`, in the captions venv) and diff it against the script. A misread word → new take; misread twice → reword the line in the manifest. Keep unused takes in `takes/`.
 
 ## Step 2: Render (HeyGen, **sequentially**)
 
@@ -85,17 +101,29 @@ ffprobe -v error -show_entries format=duration -of csv=p=0 part1.mp4   # cue[0].
 
 ## Step 5: Captions
 
-Use the **generate-activity-captions** skill on the transcoded `part1.mp4`/`part2.mp4`. Pass `--part1-text` = `catalog_part1.text` from `manifest.py show` and `--script part2.txt`, written with `python3 $M text --id KEY --part p2 > part2.txt`. Have the user review the player. Then copy `KEY/KEY_captions.json` to `option_x/captions.json`, and the `.srt`/`.vtt` to `captions_combined.*`.
+Use the **generate-activity-captions** skill on the transcoded `part1.mp4`/`part2.mp4` (`--lang` for a translation, `--out …/new_captions/{lang}`, `--sample-name` = the language's sample name). Pass `--part1-text` = `catalog_part1.text` from `manifest.py show`, `--script part2.txt` (written with `python3 $M text --id KEY --part p2 > part2.txt`) and `--archive routines/KEY/option_x/{lang}`. Then copy `KEY/KEY_captions.json` to `option_x/captions.json`, and the `.srt`/`.vtt` to `captions_combined.*`.
+
+**Review player (required for every activity and language).** `--archive` writes a self-contained `player.html` into the archive folder. It plays `part1.mp4` → `part2.mp4` as one continuous video with the app-style caption bar and word highlight, and shows the Part 1/Part 2 splice on the waveform. Hebrew renders right-to-left. If the captions were built without `--archive`, run `caption_tool.py archive --review new_captions/{lang}/KEY --dest routines/KEY/option_x/{lang} --sample-name <sample>`. It refuses if the archived mp4s aren't the ones that were captioned. Give the user the path (`open …/player.html`) and get approval before publishing. `new_captions/{lang}/index.html` is the same player for every activity of a language.
 
 If a `script≠voice` diff is a real TTS deviation, re-render the audio. Don't patch the manifest to match a mistake.
 
 ## Step 6: Archive + hand off to publishing
 
-Archive to `~/workspace/kidocoach-assets/routines/KEY/option_{a|b}/`: `part1.wav`, `part2.wav`, `part1.mp4`, `part2.mp4` (as uploaded), `part1_last_frame.png`, `part{1,2}.srt/.vtt`, `captions_combined.srt/.vtt`, `captions.json`, `player.html`, and `takes/` (every raw render, never deleted; the published take gets `_PUBLISHED`, a replaced one `_superseded`).
+Archive to `~/workspace/kidocoach-assets/routines/KEY/option_{a|b}/{lang}/`: `part1.txt`, `part2.txt`, `part1.wav`, `part2.wav`, `part1.mp4`, `part2.mp4` (as uploaded), `part1_last_frame.png`, `part{1,2}.srt/.vtt`, `captions_combined.srt/.vtt`, `captions.json`, `player.html`, and `takes/` (every raw render, never deleted; the published take gets `_PUBLISHED`, a replaced one `_superseded`).
+
+Also keep there what publishing needs: `KEY.json` (en, the details file) or `KEY.locale.json` (es/he: `{"locales": {"<lang>": {label, subtitle, part1: {text}}}}`, with `label` = the translated `title` and `part1.text` = `catalog_part1.text`).
 
 For **publish-activity**, build the details JSON from the manifest: `label` = `title`, `part1` = `catalog_part1` from `manifest.py show`. Get the other fields (emoji, subtitle, timeOfDay, timerSeconds, durationMode, stars, order, tags, routine) from the user.
 
 When filing an existing video, transcribe it and match the text against `docs/routines_manifest.json` and the `part*.srt` files. Never guess from the file name.
+
+## Status (what has been made)
+
+```bash
+python3 $M status --remote --write   # → ~/workspace/kidocoach-assets/routines/STATUS.md
+```
+
+Lists every activity × language: script, TTS, video, captions, `player.html`, and (with `--remote`) published to Storage. Run it at the end of every session that produces media and report the gaps to the user. Never say a language is done while a row has ❌.
 
 ## Checklist
 
@@ -108,4 +136,5 @@ When filing an existing video, transcribe it and match the text against `docs/ro
 - [ ] Every take is in `takes/`.
 - [ ] 720×1280, 25 fps, H.264 High, AAC 48 kHz stereo, faststart.
 - [ ] Captions: `cues[0].end` = p1 duration, `{{name}}`, user-approved.
-- [ ] Archived. Then run **publish-activity**.
+- [ ] `player.html` in the archive folder, watched and approved by the user.
+- [ ] Archived under the language's own folder. `manifest.py status --remote --write` was run and the gaps reported. Then run **publish-activity**.

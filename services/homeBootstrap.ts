@@ -143,6 +143,11 @@ export function markRoutineWarmed(routineId: string, warmed: boolean): void {
   delete snapshot.warmedRoutineIds[routineId];
 }
 
+/** Forgets every "playable offline" confirmation (e.g. the family language changed). */
+export function clearWarmedRoutines(): void {
+  if (snapshot) snapshot.warmedRoutineIds = {};
+}
+
 export function isRoutineWarmed(routineId: string): boolean {
   if (!snapshot) return false;
   return Boolean(snapshot.warmedRoutineIds[routineId]);

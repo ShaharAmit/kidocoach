@@ -16,6 +16,7 @@ import {
   applyImageUpload,
   applyMetadata,
   clearMetadata,
+  isCatalogLocale,
   parseCatalogObjectPath,
   validateCatalogMetadata,
   type CatalogActivities,
@@ -100,6 +101,8 @@ interface GenerateRoutinePart1AudioRequest {
   activityKeys: string[];
   tone?: Tone;
   voice?: Voice;
+  /** Greeting language of every key (a catalog locale such as `es`); absent = English. */
+  lang?: string;
 }
 
 interface GenerateRoutinePart1AudioResponse {
@@ -341,6 +344,13 @@ function parseTone(raw: unknown): Tone | undefined {
   throw new HttpsError('invalid-argument', 'tone must be cheerful, encouraging or calm.');
 }
 
+/** `undefined` for English (the default); otherwise a catalog locale such as `es` or `he`. */
+function parseGreetingLanguage(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null || raw === 'en') return undefined;
+  if (isCatalogLocale(raw)) return raw;
+  throw new HttpsError('invalid-argument', 'lang must be a two-letter language code.');
+}
+
 function parseVoice(raw: unknown): Voice | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (raw === 'woman' || raw === 'man') return raw;
@@ -457,11 +467,18 @@ async function loadCatalogActivities(): Promise<CatalogActivities> {
 
 type Part1Template = { text: string; tone: Tone; version: number };
 
-/** Greetings come only from the Firestore catalog; no activity is hardcoded on the server. */
-async function resolvePart1Template(activityKey: string): Promise<Part1Template | null> {
+/**
+ * Greetings come only from the Firestore catalog; no activity is hardcoded on the server. A
+ * translation (`lang`) is never replaced by English here: the app asks for the language of the
+ * videos it holds, and a different greeting would not match them. Tone is shared with English.
+ */
+async function resolvePart1Template(activityKey: string, lang?: string): Promise<Part1Template | null> {
   const entry = (await loadCatalogActivities())[activityKey];
   if (!entry?.part1?.text) return null;
-  return { text: entry.part1.text, tone: entry.part1.tone, version: entry.part1.version ?? 1 };
+  if (!lang) return { text: entry.part1.text, tone: entry.part1.tone, version: entry.part1.version ?? 1 };
+  const greeting = entry.locales?.[lang]?.part1;
+  if (!greeting?.text) return null;
+  return { text: greeting.text, tone: entry.part1.tone, version: greeting.version ?? 1 };
 }
 
 function buildPart1AudioKey(
@@ -469,14 +486,17 @@ function buildPart1AudioKey(
   childName: string,
   tone: Tone,
   voice: Voice,
-  version: number
+  version: number,
+  lang?: string
 ): string {
   const normalizedName = normalizeNameToken(childName);
   const normalizedActivity = activityKey.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
   // Version 1 keeps the original key so clips cached before greeting versioning stay valid.
   const versionSuffix = version > 1 ? `_v${version}` : '';
+  // English has no suffix, so clips cached before languages existed stay valid.
+  const languageSuffix = lang ? `_${lang}` : '';
   // MUST stay identical to `buildPart1AudioKey` in services/part1Audio.ts.
-  return `p1_${normalizedActivity}_${normalizedName}_${tone}_${voice}${versionSuffix}`;
+  return `p1_${normalizedActivity}_${normalizedName}_${tone}_${voice}${versionSuffix}${languageSuffix}`;
 }
 
 /**
@@ -537,17 +557,18 @@ async function generatePart1AudioInternal(
   childName: string,
   activityKey: string,
   tone?: Tone,
-  voice?: Voice
+  voice?: Voice,
+  lang?: string
 ): Promise<Part1AudioResult> {
-  const template = await resolvePart1Template(activityKey);
+  const template = await resolvePart1Template(activityKey, lang);
   if (!template) {
-    throw new HttpsError('invalid-argument', `Unknown activityKey: ${activityKey}`);
+    throw new HttpsError('invalid-argument', `Unknown activityKey${lang ? ` for ${lang}` : ''}: ${activityKey}`);
   }
 
   const selectedTone = tone ?? template.tone;
   const selectedVoice = voice ?? 'woman';
   const spokenText = template.text.replace(/\{name\}/g, childName);
-  const cacheKey = buildPart1AudioKey(activityKey, childName, selectedTone, selectedVoice, template.version);
+  const cacheKey = buildPart1AudioKey(activityKey, childName, selectedTone, selectedVoice, template.version, lang);
   const storagePath = audioStoragePath(cacheKey);
   const cacheRef = db.collection('audio_cache').doc(cacheKey);
 
@@ -558,6 +579,7 @@ async function generatePart1AudioInternal(
     activityKey,
     tone: selectedTone,
     voice: selectedVoice,
+    ...(lang ? { lang } : {}),
     storagePath,
   });
 
@@ -587,6 +609,7 @@ async function generatePart1AudioInternal(
           ttsModel: geminiModel,
           ttsVoice: mapVoiceToGemini(selectedVoice),
           ttsTone: selectedTone,
+          ...(lang ? { lang } : {}),
           generatedAt: new Date().toISOString(),
         },
       },
@@ -633,6 +656,7 @@ export const generateRoutinePart1Audio = onCall(
     const childName = validateChildName(request.data?.childName);
     const tone = parseTone(request.data?.tone);
     const voice = parseVoice(request.data?.voice);
+    const lang = parseGreetingLanguage(request.data?.lang);
     const rawKeys = request.data?.activityKeys;
 
     if (!Array.isArray(rawKeys) || rawKeys.length === 0) {
@@ -651,11 +675,11 @@ export const generateRoutinePart1Audio = onCall(
     const results = await Promise.all(
       activityKeys.map(async (activityKey) => {
         try {
-          const res = await generatePart1AudioInternal(uid, childName, activityKey, tone, voice);
+          const res = await generatePart1AudioInternal(uid, childName, activityKey, tone, voice, lang);
           return { activityKey, ...res };
         } catch (err) {
           console.error(`[generateRoutinePart1Audio] Failed for ${activityKey}:`, err);
-          const template = await resolvePart1Template(activityKey).catch(() => null);
+          const template = await resolvePart1Template(activityKey, lang).catch(() => null);
           return {
             activityKey,
             storagePath: null,
@@ -664,7 +688,8 @@ export const generateRoutinePart1Audio = onCall(
               childName,
               tone ?? template?.tone ?? 'encouraging',
               voice ?? 'woman',
-              template?.version ?? 1
+              template?.version ?? 1,
+              lang
             ),
             status: 'generating' as const,
           };
@@ -1037,7 +1062,7 @@ export const onCatalogAssetFinalized = onObjectFinalized({ memory: '256MiB', max
     parsed.type === 'image'
       ? await updateCatalogEntry(parsed.activityKey, (entry) => applyImageUpload(entry, parsed.activityKey, ref))
       : await updateCatalogEntry(parsed.activityKey, (entry) =>
-          applyAssetUpload(entry, parsed.activityKey, parsed.avatarId, parsed.kind, ref, parsed.isAlias)
+          applyAssetUpload(entry, parsed.activityKey, parsed.avatarId, parsed.kind, ref, parsed.isAlias, parsed.lang)
         );
   if (written) console.info(`[catalog] Registered ${object.name} (generation ${ref.generation})`);
 });
@@ -1052,14 +1077,17 @@ export const onCatalogAssetDeleted = onObjectDeleted({ memory: '256MiB', maxInst
   const generation = String(object.generation);
   if (parsed.type === 'media' && parsed.kind === 'p2' && !parsed.isAlias) {
     // The canonical clip is gone; fall back to a `{key}_p2.mp4` alias if one is still uploaded.
-    const alias = getStorage().bucket(object.bucket).file(`avatars/${parsed.avatarId}/${parsed.activityKey}_p2.mp4`);
+    const folder = parsed.lang ? `${parsed.lang}/` : '';
+    const alias = getStorage().bucket(object.bucket).file(`avatars/${parsed.avatarId}/${folder}${parsed.activityKey}_p2.mp4`);
     const [aliasExists] = await alias.exists();
     if (aliasExists) {
       const [aliasMeta] = await alias.getMetadata();
       const aliasRef = assetRefFromObject(aliasMeta as unknown as StorageObjectData);
       const replaced = await updateCatalogEntry(parsed.activityKey, (entry) => {
-        const removed = applyAssetDeletion(entry, parsed.avatarId, 'p2', object.name, generation);
-        return removed ? applyAssetUpload(removed, parsed.activityKey, parsed.avatarId, 'p2', aliasRef, true) : null;
+        const removed = applyAssetDeletion(entry, parsed.avatarId, 'p2', object.name, generation, parsed.lang);
+        return removed
+          ? applyAssetUpload(removed, parsed.activityKey, parsed.avatarId, 'p2', aliasRef, true, parsed.lang)
+          : null;
       });
       if (replaced) console.info(`[catalog] ${object.name} deleted; Part 2 now uses ${aliasRef.path}`);
       return;
@@ -1071,7 +1099,7 @@ export const onCatalogAssetDeleted = onObjectDeleted({ memory: '256MiB', maxInst
       : parsed.type === 'image'
         ? await updateCatalogEntry(parsed.activityKey, (entry) => applyImageDeletion(entry, object.name, generation))
         : await updateCatalogEntry(parsed.activityKey, (entry) =>
-            applyAssetDeletion(entry, parsed.avatarId, parsed.kind, object.name, generation)
+            applyAssetDeletion(entry, parsed.avatarId, parsed.kind, object.name, generation, parsed.lang)
           );
   if (written) console.info(`[catalog] Removed ${object.name} from catalog`);
 });

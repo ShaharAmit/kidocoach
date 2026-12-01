@@ -1,7 +1,9 @@
 import React from 'react';
 import { Stack } from 'expo-router';
+import { useT } from '../../hooks/useT';
 
 export default function OnboardingLayout() {
+  const t = useT();
   return (
     <Stack
       screenOptions={{
@@ -10,10 +12,10 @@ export default function OnboardingLayout() {
         headerTitleStyle: { fontWeight: '700' },
       }}
     >
-      <Stack.Screen name="welcome" options={{ title: 'Welcome', headerShown: false }} />
+      <Stack.Screen name="welcome" options={{ title: t('onboarding.welcomeTitle'), headerShown: false }} />
       <Stack.Screen
         name="questionnaire"
-        options={{ title: 'Setup Questionnaire', headerShown: false }}
+        options={{ title: t('onboarding.setupTitle'), headerShown: false }}
       />
     </Stack>
   );

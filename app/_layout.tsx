@@ -14,12 +14,15 @@ import { isBootComplete } from '../services/bootState';
 import { onAppEnteredForeground, onAppLeftForeground } from '../services/assetCacheService';
 import { auth, ensureAuth } from '../services/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
-import { getCurrentSegment, segmentToTitle, segmentToSubtitle, type DaySegment, segmentToTitleColor, segmentToSubtitleColor } from '../utils/timeOfDay';
+import { getCurrentSegment, type DaySegment, segmentToTitleColor, segmentToSubtitleColor } from '../utils/timeOfDay';
 import { colors, CONTENT_MAX_WIDTH, fs, ms, s, vs } from '../theme';
 import { preloadLocalImages, retryLocalImage, useLocalImage } from '../utils/localImages';
 import { ALL_BUNDLED_IMAGES, MOON_IMAGE, SUN_IMAGE } from '../constants/images';
 import { ParentalGateHost, requestParentalGate } from '../components/ParentalGate';
 import { useIsOnline } from '../hooks/useIsOnline';
+import { useT } from '../hooks/useT';
+import { loadLanguage } from '../services/language';
+import { IS_RTL } from '../utils/rtl';
 
 /** Parent-only tabs open only after the parental gate (Kids Category guideline 1.3). */
 function gatedTabListener(href: '/profile' | '/settings', enabled = true) {
@@ -44,13 +47,14 @@ const HIDDEN_TAB = {
 };
 
 function HeaderTitle({ segment }: { segment: DaySegment }) {
+  const t = useT();
   return (
     <View>
       <Text style={{ fontWeight: '700', fontSize: fs(18), color: segmentToTitleColor(segment) }}>
-        {segmentToTitle(segment)}
+        {t(segment === 'morning' ? 'common.goodMorning' : 'common.goodEvening')}
       </Text>
       <Text style={{ fontSize: fs(12), color: segmentToSubtitleColor(segment), marginTop: vs(2), textAlign: 'center' }}>
-        {segmentToSubtitle(segment)}
+        {t(segment === 'morning' ? 'common.morningSubtitle' : 'common.eveningSubtitle')}
       </Text>
     </View>
   );
@@ -82,9 +86,9 @@ function TabLabel({ text, color }: { text: string; color: ColorValue }) {
 
 function NavigationBackButton() {
   return (
-    <View style={{ marginLeft: s(12) }}>
+    <View style={{ marginStart: s(12) }}>
       <MaterialCommunityIcons.Button
-        name="arrow-left"
+        name={IS_RTL ? 'arrow-right' : 'arrow-left'}
         size={ms(24)}
         color={colors.textInk}
         backgroundColor="transparent"
@@ -104,6 +108,13 @@ export default function RootLayout() {
   const [showDecorations, setShowDecorations] = useState(false);
   const [homeViewMode, setHomeViewModeLocal] = useState(getHomeViewMode);
   const [authUserId, setAuthUserId] = useState(auth.currentUser?.uid);
+  const [languageReady, setLanguageReady] = useState(false);
+  const t = useT();
+
+  // The saved language is applied before any screen renders, so nothing flashes in English.
+  useEffect(() => {
+    loadLanguage().finally(() => setLanguageReady(true));
+  }, []);
   const sunSource = useLocalImage(SUN_IMAGE);
   const moonSource = useLocalImage(MOON_IMAGE);
   // Keep the floating tab bar and the sun/moon over the centered content column on tablets.
@@ -261,6 +272,8 @@ export default function RootLayout() {
     return () => responseListener.remove();
   }, [handleNotificationResponse]);
 
+  if (!languageReady) return null;
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       {/* Moon/Sun decoration - positioned between header and content - only on routines tab's task list */}
@@ -295,7 +308,7 @@ export default function RootLayout() {
             headerTitleStyle: { fontWeight: '700', fontSize: fs(18) },
           }}
         >
-          <Stack.Screen name="loading" options={{ title: 'Loading', headerShown: false }} />
+          <Stack.Screen name="loading" options={{ title: t('common.loading'), headerShown: false }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false }} />
           <Stack.Screen name="paywall" options={{ headerShown: false }} />
           <Stack.Screen name="index" options={{ headerShown: false, animation: 'none' }} />
@@ -343,7 +356,7 @@ export default function RootLayout() {
             name="index"
             options={{
               headerTitle: () => <HeaderTitle segment={segment} />,
-              title: 'Routines',
+              title: t('common.tabRoutines'),
               headerShown: homeViewMode !== 'player',
               tabBarStyle:
                 homeViewMode === 'player'
@@ -362,7 +375,7 @@ export default function RootLayout() {
                       shadowRadius: ms(10),
                       elevation: 10,
                     },
-              tabBarLabel: ({ color }) => <TabLabel text="Routines" color={color} />,
+              tabBarLabel: ({ color }) => <TabLabel text={t('common.tabRoutines')} color={color} />,
               tabBarIcon: ({ color, size }) => (
                 <MaterialCommunityIcons name="checkbox-marked-circle-outline" size={size} color={tabIconColor(color)} />
               ),
@@ -371,12 +384,12 @@ export default function RootLayout() {
           <Tabs.Screen
             name="rewards"
             options={{
-              title: 'Rewards',
+              title: t('common.tabRewards'),
               headerLeft: () => <NavigationBackButton />,
               headerStyle: { backgroundColor: colors.morningBg },
               headerTintColor: colors.textInk,
               tabBarStyle: { display: 'none' },
-              tabBarLabel: ({ color }) => <TabLabel text="Rewards" color={color} />,
+              tabBarLabel: ({ color }) => <TabLabel text={t('common.tabRewards')} color={color} />,
               tabBarIcon: ({ color, size }) => (
                 <MaterialCommunityIcons name="star" size={size} color={tabIconColor(color)} />
               ),
@@ -386,15 +399,15 @@ export default function RootLayout() {
             name="profile"
             listeners={gatedTabListener('/profile', isOnline)}
             options={{
-              title: 'Profile',
+              title: t('common.tabProfile'),
               // Account linking, sign-in and deletion all need the server.
               tabBarItemStyle: { flex: 1, paddingVertical: vs(6), justifyContent: 'center', opacity: isOnline ? 1 : 0.4 },
-              tabBarAccessibilityLabel: isOnline ? 'Profile' : 'Profile, unavailable offline',
+              tabBarAccessibilityLabel: t(isOnline ? 'common.tabProfile' : 'common.tabProfileOffline'),
               headerLeft: () => <NavigationBackButton />,
               headerStyle: { backgroundColor: colors.morningBg },
               headerTintColor: colors.textInk,
               tabBarStyle: { display: 'none' },
-              tabBarLabel: ({ color }) => <TabLabel text="Profile" color={color} />,
+              tabBarLabel: ({ color }) => <TabLabel text={t('common.tabProfile')} color={color} />,
               tabBarIcon: ({ color, size }) => (
                 <MaterialCommunityIcons name="account-circle-outline" size={size} color={tabIconColor(color)} />
               ),
@@ -404,12 +417,12 @@ export default function RootLayout() {
             name="settings"
             listeners={gatedTabListener('/settings')}
             options={{
-              title: 'Settings',
+              title: t('common.tabSettings'),
               headerLeft: () => <NavigationBackButton />,
               headerStyle: { backgroundColor: colors.morningBg },
               headerTintColor: colors.textInk,
               tabBarStyle: { display: 'none' },
-              tabBarLabel: ({ color }) => <TabLabel text="Settings" color={color} />,
+              tabBarLabel: ({ color }) => <TabLabel text={t('common.tabSettings')} color={color} />,
               tabBarIcon: ({ color, size }) => (
                 <MaterialCommunityIcons name="cog" size={size} color={tabIconColor(color)} />
               ),
@@ -422,7 +435,7 @@ export default function RootLayout() {
             name="parent/create"
             options={{
               ...HIDDEN_TAB,
-              title: 'Activity Manager',
+              title: t('common.activityManager'),
               headerShown: false,
               tabBarStyle: { display: 'none' },
             }}

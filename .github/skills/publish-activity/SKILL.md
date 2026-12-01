@@ -24,6 +24,8 @@ Use `gcloud storage` (`gsutil -m` hangs on macOS). **Always confirm with the use
 | `catalog/activities/KEY.json` | ✅ | Details (below) |
 | `catalog/activities/KEY.png` | ✅ | Card artwork, ~640 px (`sips -Z 640`; `.jpg`/`.webp` OK). The app bundles none; without it the card shows the sun fallback. |
 
+**Translations (`es`, `he`; ADR-028):** the same three media files under `avatars/becky/{lang}/` (same names), and a `locales.{lang}` block merged into the one `catalog/activities/KEY.json` from the archive's `{lang}/KEY.locale.json`. Deploy the Storage triggers and `generateRoutinePart1Audio` first. Verify `activities.KEY.locales.{lang}.assets.becky.{p1,p2,captions}` and `part1.text`. An activity switches language only when its p1, p2 and greeting text all exist.
+
 `KEY` is `[a-z0-9_]+` and is **never renamed** once live. Videos must be MP4 H.264, 720×1280, 25 fps, AAC 48 kHz. Pre-flight check:
 
 ```bash

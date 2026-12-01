@@ -7,7 +7,8 @@
  * - Media + artwork refs (path, generation, md5, size) are rebuilt from a bucket listing, so this
  *   also repairs drift if a Storage trigger was missed.
  * - Metadata from scripts/activity-catalog.seed.json is applied only to entries that have none
- *   yet (cloud edits win); pass --force-metadata to overwrite.
+ *   yet (cloud edits win); pass --force-metadata to overwrite. Seed `locales` (translated names,
+ *   subtitles, greetings) are merged into existing entries too, without touching other fields.
  * - Uses the same pure model as the onCatalogAsset* triggers (lib/catalogModel.js).
  */
 const path = require('node:path');
@@ -17,6 +18,7 @@ const { getStorage } = require('firebase-admin/storage');
 const {
   applyAssetUpload,
   applyImageUpload,
+  applyLocaleTexts,
   applyMetadata,
   parseCatalogObjectPath,
   validateCatalogMetadata,
@@ -45,6 +47,7 @@ async function run() {
   for (const entry of Object.values(activities)) {
     delete entry.assets;
     delete entry.image;
+    for (const locale of Object.values(entry.locales || {})) delete locale.assets;
   }
 
   const [files] = await bucket.getFiles({ prefix: 'avatars/' });
@@ -65,7 +68,7 @@ async function run() {
     const next =
       parsed.type === 'image'
         ? applyImageUpload(current, parsed.activityKey, ref)
-        : applyAssetUpload(current, parsed.activityKey, parsed.avatarId, parsed.kind, ref, parsed.isAlias);
+        : applyAssetUpload(current, parsed.activityKey, parsed.avatarId, parsed.kind, ref, parsed.isAlias, parsed.lang);
     if (next) activities[parsed.activityKey] = next;
   }
 
@@ -85,9 +88,13 @@ async function run() {
   const seed = require(path.join(__dirname, 'activity-catalog.seed.json'));
   for (const [key, raw] of Object.entries(seed)) {
     const existing = activities[key];
-    if (existing && existing.label && !FORCE_METADATA) continue;
     const result = validateCatalogMetadata(raw);
     if (!result.ok) throw new Error(`Invalid seed entry ${key}: ${result.errors.join('; ')}`);
+    if (existing && existing.label && !FORCE_METADATA) {
+      // Cloud edits win, but translated texts from the seed are still added (ADR-028).
+      if (result.value.locales) activities[key] = applyLocaleTexts(existing, result.value.locales);
+      continue;
+    }
     activities[key] = applyMetadata(existing, key, result.value);
   }
 
@@ -100,6 +107,12 @@ async function run() {
       p2: Boolean(media.p2),
       captions: Boolean(media.captions),
       part1: entry.part1 ? `v${entry.part1.version}` : '-',
+      // Translations that are complete (Part 1 + Part 2 + greeting text), e.g. "es he".
+      languages: Object.entries(entry.locales || {})
+        .filter(([, locale]) => locale.part1 && locale.part1.text && locale.assets && locale.assets.becky
+          && locale.assets.becky.p1 && locale.assets.becky.p2)
+        .map(([lang]) => lang)
+        .join(' ') || '-',
       enabled: entry.enabled !== false,
     };
   });

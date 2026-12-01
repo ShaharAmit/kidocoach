@@ -3,6 +3,7 @@ import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import { Routine } from '../types';
 import { getActivityMeta } from '../constants/activities';
+import { t } from '../i18n';
 
 // Configure how notifications appear when the app is in the foreground
 Notifications.setNotificationHandler({
@@ -40,7 +41,7 @@ export async function requestNotificationPermissions(): Promise<boolean> {
 
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('routine-reminders', {
-      name: 'Routine Reminders',
+      name: t('services.reminderChannel'),
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#4A90D9',
@@ -88,8 +89,8 @@ export async function scheduleRoutineNotification(routine: Routine): Promise<str
 
     const identifier = await Notifications.scheduleNotificationAsync({
       content: {
-        title: `${emoji} ${label} in ${ACTIVITY_REMINDER_LEAD_MINUTES} minutes`,
-        body: `Get ready, ${routine.childName}! ${label} starts at ${stepTime}.`,
+        title: t('services.reminderTitle', { emoji, label, minutes: ACTIVITY_REMINDER_LEAD_MINUTES }),
+        body: t('services.reminderBody', { name: routine.childName, label, time: stepTime ?? '' }),
         data: {
           routineId: routine.id,
           userId: routine.userId,
@@ -141,8 +142,8 @@ export async function scheduleTrialEndingNotification(): Promise<string> {
 
   return Notifications.scheduleNotificationAsync({
     content: {
-      title: 'Your free trial ends tomorrow',
-      body: "Your KidoCoach subscription starts tomorrow unless you cancel first.",
+      title: t('services.trialEndingTitle'),
+      body: t('services.trialEndingBody'),
       sound: true,
     },
     trigger: {

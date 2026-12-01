@@ -29,14 +29,6 @@ export function isMorningTime(value: string): boolean {
   return minutes >= MORNING_START_MINUTES && minutes < EVENING_START_MINUTES;
 }
 
-export function segmentToTitle(segment: DaySegment): string {
-  return segment === 'morning' ? 'Good Morning' : 'Good Evening';
-}
-
-export function segmentToSubtitle(segment: DaySegment): string {
-  return segment === 'morning' ? "Let's start the day!" : 'Time to wind down';
-}
-
 export function segmentToTitleColor(segment: DaySegment): string {
   return segment === 'morning' ? colors.morningTitle : colors.eveningTitle;
 }

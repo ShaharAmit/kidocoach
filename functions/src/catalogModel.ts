@@ -10,6 +10,12 @@
  *   avatars/{avatarId}/{key}_captions.json  authored caption cues           → assets[avatar].captions
  *   catalog/activities/{key}.json           label, stars, timing, Part 1 text, …
  *   catalog/activities/{key}.png|jpg|webp   picker/home artwork             → image
+ *
+ * Languages (ADR-028). English is the layout above and the fallback. Every other language is a
+ * two-letter sub-folder with the same file names, registered under `locales.{lang}`:
+ *   avatars/{avatarId}/{lang}/{key}_p1.mp4 | {key}.mp4 | {key}_p2.mp4 | {key}_captions.json
+ *                                                                → locales[lang].assets[avatar]
+ * and its texts come from the same details file: `locales.{lang} = { label, subtitle, part1: { text } }`.
  */
 
 export type Tone = 'cheerful' | 'encouraging' | 'calm';
@@ -26,6 +32,16 @@ export interface CatalogPart1 {
   text: string;
   tone: Tone;
   version: number;
+}
+
+/** One translation of an activity. Everything not listed here is shared with English. */
+export interface CatalogLocale {
+  label?: string;
+  subtitle?: string;
+  promptText?: string;
+  /** `text` is absent once the translation was removed; `version` is kept as history. */
+  part1?: { text?: string; version: number };
+  assets?: Record<string, Partial<Record<AssetKind, AssetRef>>>;
 }
 
 export interface CatalogEntry {
@@ -50,16 +66,23 @@ export interface CatalogEntry {
   part1?: CatalogPart1;
   image?: AssetRef;
   assets?: Record<string, Partial<Record<AssetKind, AssetRef>>>;
+  locales?: Record<string, CatalogLocale>;
 }
 
 export type CatalogActivities = Record<string, CatalogEntry>;
 
-export type CatalogMetadata = Omit<CatalogEntry, 'key' | 'image' | 'assets' | 'part1'> & {
+export type CatalogLocaleMetadata = Omit<CatalogLocale, 'assets' | 'part1'> & {
+  part1?: { text: string; version?: number };
+};
+
+export type CatalogMetadata = Omit<CatalogEntry, 'key' | 'image' | 'assets' | 'part1' | 'locales'> & {
   part1?: { text: string; tone?: Tone; version?: number };
+  locales?: Record<string, CatalogLocaleMetadata>;
 };
 
 export type CatalogObject =
-  | { type: 'media'; activityKey: string; avatarId: string; kind: AssetKind; isAlias: boolean }
+  /** `lang` is set for a translation's media (`avatars/{avatarId}/{lang}/…`), absent for English. */
+  | { type: 'media'; activityKey: string; avatarId: string; kind: AssetKind; isAlias: boolean; lang?: string }
   | { type: 'metadata'; activityKey: string }
   | { type: 'image'; activityKey: string };
 
@@ -70,20 +93,30 @@ const RESERVED_AVATAR_FOLDERS = new Set(['default', 'public_site']);
 /** Files in avatar folders that look like activities but are not. */
 const RESERVED_KEYS = new Set(['welcome']);
 const TONES: Tone[] = ['cheerful', 'encouraging', 'calm'];
+/** English is the top-level layout, so it is never a locale. */
+const DEFAULT_LANGUAGE = 'en';
+
+export function isCatalogLocale(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z]{2}$/.test(value) && value !== DEFAULT_LANGUAGE;
+}
 
 /** Classifies a Storage object path; `null` for anything that is not catalog input. */
 export function parseCatalogObjectPath(name: string): CatalogObject | null {
-  const media = /^avatars\/([^/]+)\/([a-z0-9_]+?)(_p1|_p2|_captions)?\.(mp4|json)$/.exec(name);
+  const media = /^avatars\/([^/]+)\/(?:([^/]+)\/)?([a-z0-9_]+?)(_p1|_p2|_captions)?\.(mp4|json)$/.exec(name);
   if (media) {
-    const [, avatarId, activityKey, suffix, ext] = media;
+    const [, avatarId, folder, activityKey, suffix, ext] = media;
     if (!AVATAR_ID_PATTERN.test(avatarId) || RESERVED_AVATAR_FOLDERS.has(avatarId)) return null;
     if (!ACTIVITY_KEY_PATTERN.test(activityKey) || RESERVED_KEYS.has(activityKey)) return null;
+    if (folder !== undefined && !isCatalogLocale(folder)) return null;
+    const lang = folder === undefined ? {} : { lang: folder };
     if (ext === 'json') {
-      return suffix === '_captions' ? { type: 'media', activityKey, avatarId, kind: 'captions', isAlias: false } : null;
+      return suffix === '_captions'
+        ? { type: 'media', activityKey, avatarId, kind: 'captions', isAlias: false, ...lang }
+        : null;
     }
-    if (suffix === '_p1') return { type: 'media', activityKey, avatarId, kind: 'p1', isAlias: false };
-    if (suffix === '_p2') return { type: 'media', activityKey, avatarId, kind: 'p2', isAlias: true };
-    if (!suffix) return { type: 'media', activityKey, avatarId, kind: 'p2', isAlias: false };
+    if (suffix === '_p1') return { type: 'media', activityKey, avatarId, kind: 'p1', isAlias: false, ...lang };
+    if (suffix === '_p2') return { type: 'media', activityKey, avatarId, kind: 'p2', isAlias: true, ...lang };
+    if (!suffix) return { type: 'media', activityKey, avatarId, kind: 'p2', isAlias: false, ...lang };
     return null;
   }
 
@@ -212,6 +245,42 @@ export function validateCatalogMetadata(raw: unknown): { ok: true; value: Catalo
     }
   }
 
+  if (raw.locales !== undefined) {
+    if (!isRecord(raw.locales)) {
+      errors.push('locales must be an object of { "<lang>": { label?, subtitle?, promptText?, part1?: { text } } }');
+    } else {
+      const locales: Record<string, CatalogLocaleMetadata> = {};
+      for (const [lang, rawLocale] of Object.entries(raw.locales)) {
+        if (!isCatalogLocale(lang) || !isRecord(rawLocale)) {
+          errors.push(`locales.${lang} must be an object keyed by a two-letter language other than en`);
+          continue;
+        }
+        const localeErrors: string[] = [];
+        const locale: CatalogLocaleMetadata = {};
+        locale.label = optionalString(rawLocale, 'label', 60, localeErrors);
+        locale.subtitle = optionalString(rawLocale, 'subtitle', 200, localeErrors);
+        locale.promptText = optionalString(rawLocale, 'promptText', 300, localeErrors);
+        if (rawLocale.part1 !== undefined) {
+          const text = isRecord(rawLocale.part1) ? rawLocale.part1.text : undefined;
+          const version = isRecord(rawLocale.part1) ? rawLocale.part1.version : undefined;
+          if (typeof text !== 'string' || !text.includes('{name}') || text.length > 200) {
+            localeErrors.push('part1.text must contain {name} and be at most 200 characters');
+          } else if (version !== undefined && !(typeof version === 'number' && Number.isInteger(version) && version >= 1)) {
+            localeErrors.push('part1.version must be a positive integer');
+          } else {
+            locale.part1 = { text: text.trim(), ...(version === undefined ? {} : { version: version as number }) };
+          }
+        }
+        errors.push(...localeErrors.map((error) => `locales.${lang}.${error}`));
+        for (const field of Object.keys(locale) as (keyof CatalogLocaleMetadata)[]) {
+          if (locale[field] === undefined) delete locale[field];
+        }
+        locales[lang] = locale;
+      }
+      if (Object.keys(locales).length > 0) value.locales = locales;
+    }
+  }
+
   for (const key of Object.keys(value) as (keyof CatalogMetadata)[]) {
     if (value[key] === undefined) delete value[key];
   }
@@ -226,6 +295,20 @@ function clone(entry: CatalogEntry | undefined, key: string): CatalogEntry {
   return entry ? JSON.parse(JSON.stringify(entry)) : { key };
 }
 
+type AvatarAssets = Record<string, Partial<Record<AssetKind, AssetRef>>>;
+
+/** The media refs of English (`lang` absent) or of one translation. */
+function assetsOf(entry: CatalogEntry | undefined, lang: string | undefined): AvatarAssets | undefined {
+  return lang ? entry?.locales?.[lang]?.assets : entry?.assets;
+}
+
+function ensureAssets(entry: CatalogEntry, lang: string | undefined): AvatarAssets {
+  if (!lang) return (entry.assets = entry.assets ?? {});
+  entry.locales = entry.locales ?? {};
+  const locale = (entry.locales[lang] = entry.locales[lang] ?? {});
+  return (locale.assets = locale.assets ?? {});
+}
+
 /**
  * Records an uploaded media file. Returns `null` when nothing changes: an older generation
  * delivered out of order, or a `_p2` alias while the canonical `{key}.mp4` is registered.
@@ -236,17 +319,18 @@ export function applyAssetUpload(
   avatarId: string,
   kind: AssetKind,
   ref: AssetRef,
-  isAlias: boolean
+  isAlias: boolean,
+  lang?: string
 ): CatalogEntry | null {
-  const current = entry?.assets?.[avatarId]?.[kind];
+  const current = assetsOf(entry, lang)?.[avatarId]?.[kind];
   if (current) {
     const currentIsAlias = kind === 'p2' && current.path.endsWith('_p2.mp4');
     if (isAlias && !currentIsAlias) return null;
     if (current.path === ref.path && generationNumber(current) >= generationNumber(ref)) return null;
   }
   const next = clone(entry, key);
-  next.assets = next.assets ?? {};
-  next.assets[avatarId] = { ...(next.assets[avatarId] ?? {}), [kind]: ref };
+  const assets = ensureAssets(next, lang);
+  assets[avatarId] = { ...(assets[avatarId] ?? {}), [kind]: ref };
   return next;
 }
 
@@ -260,13 +344,15 @@ export function applyAssetDeletion(
   avatarId: string,
   kind: AssetKind,
   path: string,
-  generation: string
+  generation: string,
+  lang?: string
 ): CatalogEntry | null {
-  const current = entry?.assets?.[avatarId]?.[kind];
+  const current = assetsOf(entry, lang)?.[avatarId]?.[kind];
   if (!entry || !current || current.path !== path || current.generation !== generation) return null;
   const next = clone(entry, entry.key);
-  delete next.assets![avatarId][kind];
-  if (Object.keys(next.assets![avatarId]).length === 0) delete next.assets![avatarId];
+  const assets = ensureAssets(next, lang);
+  delete assets[avatarId][kind];
+  if (Object.keys(assets[avatarId]).length === 0) delete assets[avatarId];
   return next;
 }
 
@@ -294,16 +380,34 @@ export function clearMetadata(entry: CatalogEntry | undefined): CatalogEntry | n
   if (entry.assets) next.assets = JSON.parse(JSON.stringify(entry.assets));
   if (entry.image) next.image = { ...entry.image };
   if (entry.part1) next.part1 = { ...entry.part1 };
+  const locales = retainedLocales(entry.locales);
+  if (locales) next.locales = locales;
   return next;
+}
+
+/**
+ * What survives of translations when their texts are removed: media refs (the files are still in
+ * Storage) and the greeting version, so a greeting added back later never reuses an old clip key.
+ */
+function retainedLocales(locales: CatalogEntry['locales']): CatalogEntry['locales'] | undefined {
+  const kept: NonNullable<CatalogEntry['locales']> = {};
+  for (const [lang, locale] of Object.entries(locales ?? {})) {
+    const next: CatalogLocale = {};
+    if (locale.assets && Object.keys(locale.assets).length > 0) next.assets = JSON.parse(JSON.stringify(locale.assets));
+    if (locale.part1) next.part1 = { version: locale.part1.version };
+    if (Object.keys(next).length > 0) kept[lang] = next;
+  }
+  return Object.keys(kept).length > 0 ? kept : undefined;
 }
 
 /**
  * Replaces the entry's metadata with the uploaded file (the JSON is the source of truth; media
  * refs are kept). The Part 1 version auto-increments whenever the greeting text or tone changes,
- * which changes the audio cache key, so every device fetches the new greeting.
+ * which changes the audio cache key, so every device fetches the new greeting. Each translation
+ * keeps its own greeting version (it changes only when that translation's text changes).
  */
 export function applyMetadata(entry: CatalogEntry | undefined, key: string, meta: CatalogMetadata): CatalogEntry {
-  const { part1, ...fields } = meta;
+  const { part1, locales, ...fields } = meta;
   const next: CatalogEntry = { key, ...JSON.parse(JSON.stringify(fields)) };
   if (entry?.assets) next.assets = JSON.parse(JSON.stringify(entry.assets));
   if (entry?.image) next.image = { ...entry.image };
@@ -315,5 +419,45 @@ export function applyMetadata(entry: CatalogEntry | undefined, key: string, meta
     const version = Math.max(part1.version ?? 1, changed && previous ? baseVersion + 1 : baseVersion);
     next.part1 = { text: part1.text, tone, version };
   }
+
+  const nextLocales = mergeLocaleTexts(retainedLocales(entry?.locales) ?? {}, entry, locales);
+  if (Object.keys(nextLocales).length > 0) next.locales = nextLocales;
   return next;
+}
+
+/**
+ * Adds or replaces only the translated texts of an existing entry (seed script): every other
+ * field, media ref and language not listed is kept as is.
+ */
+export function applyLocaleTexts(
+  entry: CatalogEntry,
+  locales: Record<string, CatalogLocaleMetadata>
+): CatalogEntry {
+  const base: NonNullable<CatalogEntry['locales']> = JSON.parse(JSON.stringify(entry.locales ?? {}));
+  const nextLocales = mergeLocaleTexts(base, entry, locales);
+  const next: CatalogEntry = JSON.parse(JSON.stringify(entry));
+  if (Object.keys(nextLocales).length > 0) next.locales = nextLocales;
+  return next;
+}
+
+function mergeLocaleTexts(
+  base: NonNullable<CatalogEntry['locales']>,
+  entry: CatalogEntry | undefined,
+  locales: Record<string, CatalogLocaleMetadata> | undefined
+): NonNullable<CatalogEntry['locales']> {
+  for (const [lang, locale] of Object.entries(locales ?? {})) {
+    const { part1: greeting, ...texts } = locale;
+    const previous = entry?.locales?.[lang]?.part1;
+    const merged: CatalogLocale = { ...base[lang], ...JSON.parse(JSON.stringify(texts)) };
+    if (greeting) {
+      const baseVersion = previous?.version ?? 1;
+      const changed = previous !== undefined && previous.text !== greeting.text;
+      merged.part1 = {
+        text: greeting.text,
+        version: Math.max(greeting.version ?? 1, changed ? baseVersion + 1 : baseVersion),
+      };
+    }
+    base[lang] = merged;
+  }
+  return base;
 }

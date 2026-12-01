@@ -19,7 +19,8 @@ large-scale special-category processing or systematic monitoring as a core activ
 | 6 | Early-access email list | Prospective customers | Email, consent record, unsubscribe token | Launch updates; consent (6(1)(a)) | Firestore `early_access` | Until unsubscribe (then only a hash for suppression) |
 | 7 | Partner (affiliate) program | Partners; referred families | Partner name, account email, payout method/email, clicks; family UID ↔ partner code; commission ledger | Run the program and pay commissions; contract (6(1)(b)), legal obligation for accounting (6(1)(c)) | Firestore `affiliates`, `affiliate_*` | Attribution: until account deletion; ledger/payouts: as required for accounting |
 | 8 | Parent lock | Parents | PIN as salted SHA-256, lock method | Keep children out of purchases/settings; contract (6(1)(b)) | Device SecureStore, Firestore `users/{uid}.parentalLock` | Until account deletion |
-| 9 | Security and abuse prevention | All users | Paddle webhook event ids, function logs | Legitimate interest (6(1)(f)) | Firestore `paddle_events`, Cloud Logging | `paddle_events` 90 days; logs per Cloud Logging retention |
+| 9 | App language | Parents | Chosen language (`en`, `es`, `he`) | Show the app and the coach in the family's language; contract (6(1)(b)) | Device AsyncStorage, Firestore `users/{uid}.language` | Until account deletion |
+| 10 | Security and abuse prevention | All users | Paddle webhook event ids, function logs | Legitimate interest (6(1)(f)) | Firestore `paddle_events`, Cloud Logging | `paddle_events` 90 days; logs per Cloud Logging retention |
 
 ## Processors and independent controllers
 

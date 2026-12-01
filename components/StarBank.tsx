@@ -3,12 +3,14 @@ import { View, Text, StyleSheet } from 'react-native';
 import { STAR_LEVELS, getStarLevel, getStarsToNextLevel } from '../types';
 import { colors, fs, ms, s, vs } from '../theme';
 import StarProgress from './StarProgress';
+import { useT } from '../hooks/useT';
 
 interface StarBankProps {
   totalStars: number;
 }
 
 export default function StarBank({ totalStars }: StarBankProps) {
+  const t = useT();
   const level = getStarLevel(totalStars);
   const starsToNext = getStarsToNextLevel(totalStars);
   const nextLevel = STAR_LEVELS.find((l) => l.minStars > level.maxStars) ?? level;
@@ -20,7 +22,7 @@ export default function StarBank({ totalStars }: StarBankProps) {
       {/* Star bank display */}
       <View style={styles.bankSection}>
         <Text style={styles.starCount}>{totalStars}</Text>
-        <Text style={styles.starLabel}>⭐ Stars</Text>
+        <Text style={styles.starLabel}>{t('rewards.starsLabel')}</Text>
       </View>
 
       {/* Current level badge */}
@@ -28,17 +30,17 @@ export default function StarBank({ totalStars }: StarBankProps) {
         <View style={styles.levelBadge}>
           <Text style={styles.levelEmoji}>{level.emoji}</Text>
           <View>
-            <Text style={styles.levelName}>{level.level}</Text>
+            <Text style={styles.levelName}>{t(`rewards.level_${level.level}`)}</Text>
           </View>
         </View>
 
         {/* Progress to next level */}
         {level.level !== 'Superstar' && (
           <View style={styles.nextLevelInfo}>
-            <Text style={styles.nextLevelLabel}>Next: {nextLevel.emoji} {nextLevel.level}</Text>
+            <Text style={styles.nextLevelLabel}>{t('rewards.nextLevel', { level: `${nextLevel.emoji} ${t(`rewards.level_${nextLevel.level}`)}` })}</Text>
             <StarProgress progress={progress} />
             <Text style={styles.starsNeeded}>
-              {starsToNext} star{starsToNext !== 1 ? 's' : ''} to next level
+              {t('rewards.starsToNext', { count: starsToNext })}
             </Text>
           </View>
         )}

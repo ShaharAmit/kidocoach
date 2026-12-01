@@ -20,7 +20,8 @@ import {
   syncActivityImage,
   syncActivityMedia,
 } from './assetSync';
-import { clearHomeBootstrap, isRoutineWarmed, markRoutineWarmed } from './homeBootstrap';
+import { clearHomeBootstrap, clearWarmedRoutines, isRoutineWarmed, markRoutineWarmed } from './homeBootstrap';
+import { getActivityLanguage } from '../constants/activities';
 import {
   clearAllMergedVideos,
   discardMergedActivityVideo,
@@ -41,6 +42,7 @@ import {
 import { createPrefetchQueue } from './prefetchQueue';
 import { getCurrentSegment, isMorningTime, type DaySegment } from '../utils/timeOfDay';
 import { DEFAULT_CATALOG_AVATAR_ID } from '../utils/activityCatalogModel';
+import { subscribeLanguage, t } from '../i18n';
 
 const WELCOME_VIDEO_STORAGE_PATH = 'avatars/default/welcome.mp4';
 
@@ -335,7 +337,7 @@ export async function warmSegmentAssets(
     return readyCount === work.length;
   };
 
-  let allReady = await report('Checking your routine...', 55, 40);
+  let allReady = await report(t('services.checkingRoutine'), 55, 40);
   // Offline, retries can't help and each Storage call retries for up to 15 s: launch with what's on disk.
   const online = allReady || (await getNetworkStateAsync().then(
     (state) => state.isInternetReachable ?? state.isConnected ?? true,
@@ -344,18 +346,18 @@ export async function warmSegmentAssets(
 
   for (let attempt = 0; online && !allReady && attempt < CRITICAL_VERIFY_ATTEMPTS; attempt += 1) {
     if (attempt > 0) await wait(CRITICAL_RETRY_DELAY_MS);
-    onProgress?.(attempt === 0 ? 'Downloading your routine...' : 'Finishing your routine...', 60);
+    onProgress?.(t(attempt === 0 ? 'services.downloadingRoutine' : 'services.finishingRoutine'), 60);
     await Promise.all([
       ...work.map((item) => syncActivityMedia(item.activityKey, item.child.avatarId)),
       ...routines.map((routine) =>
         ensurePart1AudioForActivities(routineActivityKeys([routine], segment), routine.childName, routine.tone, routine.voice)
       ),
     ]);
-    allReady = await report('Downloading your routine...', 60, 35);
+    allReady = await report(t('services.downloadingRoutine'), 60, 35);
   }
 
   if (options.awaitMergedVideos) {
-    onProgress?.('Finalizing experience on device...', 95);
+    onProgress?.(t('services.finalizingExperience'), 95);
     for (const routine of routines) {
       const child = childOf(routine);
       await ensureRoutineMergedVideosReady(
@@ -378,9 +380,11 @@ export async function warmSegmentAssets(
 function enqueueActivity(activityKey: ActivityKey, child: Child, priority: number, withMerge: boolean) {
   // Routine jobs build one child's greeting and merged video, so siblings sharing an activity
   // each need their own job; catalog jobs only download the shared media.
+  // The language is part of the id: after a language switch the same activity is a new job.
+  const media = `${child.avatarId}:${activityKey}:${getActivityLanguage(activityKey)}`;
   const id = withMerge
-    ? `${child.avatarId}:${activityKey}:routine:${child.childName.trim().toLowerCase()}:${child.tone ?? ''}:${child.voice ?? ''}`
-    : `${child.avatarId}:${activityKey}:catalog`;
+    ? `${media}:routine:${child.childName.trim().toLowerCase()}:${child.tone ?? ''}:${child.voice ?? ''}`
+    : `${media}:catalog`;
   queue.enqueue({
     id,
     priority,
@@ -440,6 +444,18 @@ export function prioritizeActivityAssets(activityKeys: ActivityKey[], routine?: 
   const child = childOf(source);
   for (const key of activityKeys) enqueueActivity(key, child, PRIORITY.NOW, true);
 }
+
+/** Routines of every child the app is currently keeping media (and reminders) for. */
+export function getPrefetchRoutines(): Routine[] {
+  return prefetchRoutines;
+}
+
+// A new family language means other videos, captions and greetings: nothing is "warmed" any
+// more. The catalog re-applies itself on the same event, which re-plans the prefetch below.
+subscribeLanguage(() => {
+  clearWarmedRoutines();
+  prunedThisSession = false;
+});
 
 /** Lets the player know whether the background queue still has routine work to do. */
 export function whenPrefetchIdle(): Promise<void> {

@@ -17,6 +17,35 @@ the app and Cloud Functions at runtime; no per-child video is produced offline.
   an authoring name like `wakeup_optA`.
 - `avatarId` is lowercase (`becky` is the default).
 
+## Languages
+
+English is the original. Spanish (`es`) and Hebrew (`he`) are translations of the same scripts,
+and every language is authored, rendered and archived the same way, in its own place. Files of
+one language are never merged into or written over another's.
+
+| What | English | Translation (`es`, `he`) |
+| --- | --- | --- |
+| Script (TTS, captions, greeting) | `docs/routines_manifest.json` | `docs/routines_manifest.{lang}.json` (same format) |
+| Sample name in Part 1 | `Jonathan` | `Mateo` (es), `יונתן` (he) |
+| Archive | `routines/{key}/option_a/en/` | `routines/{key}/option_a/{lang}/` |
+| Storage | `avatars/becky/{key}…` | `avatars/becky/{lang}/{key}…` |
+| Catalog texts | top level of `catalog/activities/{key}.json` | `locales.{lang}` in the same file |
+
+How the app and Firestore use them is in ADR-028 and [`ADDING_ACTIVITIES.md`](ADDING_ACTIVITIES.md).
+
+Translating a script:
+
+- Translate for a child's ear, not word for word. Keep the meaning, the order of the steps and
+  roughly the length; change idioms and sound words to what a native speaker would say.
+- A translation follows its English script: same key, option and tone. The greeting names the
+  child once; Part 2 never does.
+- Hebrew avoids gendered address, because one video serves boys and girls: use plural or
+  impersonal forms ("מצחצחים", "בואו נ…"), not "אתה/את". The coach speaks as a woman.
+- Spanish is neutral Latin American ("tú"), also without gendered adjectives for the child.
+- TTS is the same model, voice and style as English. The style direction stays in English.
+- Check every clip by transcribing it (Whisper, `--language`) and comparing it with the script.
+  Take another TTS take when a word is misread; reword the line if it is misread twice.
+
 ## Step 1: Generate the two audio clips (Gemini TTS)
 
 Use the same model and voice as the runtime greeting generator so the dubbed
@@ -43,8 +72,9 @@ the delivery in `speechMetadata.style` (see `synthesizeWithGeminiTts`).
 The model returns a complete WAV, so save it as-is (don't wrap it in another
 WAV header).
 
-Save as separate WAVs, e.g. `sound/{activityKey}_part1.wav` and
-`sound/{activityKey}_part2.wav`.
+Save as separate WAVs in the language's archive folder (`part1.wav`, `part2.wav`).
+`.github/skills/activity-media-pipeline/scripts/tts.js` does this from the manifest with the
+runtime's exact request (Vertex AI, Application Default Credentials).
 
 ## Step 2: Render the two clips (HeyGen)
 
@@ -95,6 +125,11 @@ frame is the reference for Part 2's opening frame.
 
 Part 1 should end on a calm, near-still pose. When a child's greeting is longer
 than the original, the app extends Part 1 by holding its last ~100 ms.
+
+> **2026-12:** the HeyGen MCP tool no longer accepts `engine: avatar_v` (only Avatar III and
+> Avatar 6 Pro/Turbo). The `wake_up` Spanish and Hebrew samples were rendered on Avatar 6 with a
+> `motionPrompt` (see the Avatar 6 note below). The engine for the remaining translations is not
+> decided yet.
 
 ### Engines to avoid
 
@@ -196,10 +231,12 @@ file per [`ADDING_ACTIVITIES.md`](ADDING_ACTIVITIES.md).
 
 Keep every authored routine in the local assets workspace
 (`~/workspace/kidocoach-assets/routines`), one folder per activity and script
-option. The folder name is the canonical `activityKey`:
+option, with one sub-folder per language (`en`, `es`, `he`). The folder name is the canonical
+`activityKey`:
 
 ```
-routines/{activityKey}/option_{a|b}/
+routines/{activityKey}/option_{a|b}/{lang}/
+  part1.txt, part2.txt              the exact text sent to TTS (from the manifest)
   part1.wav, part2.wav              Step 1 TTS output
   part1.mp4, part2.mp4              Step 2 transcoded clips (as uploaded)
   part1_last_frame.png              Part 1's final frame (Part 2 seam reference)
@@ -207,9 +244,16 @@ routines/{activityKey}/option_{a|b}/
   part2.srt, part2.vtt              Part 2 cues, timed from 0
   captions_combined.srt, .vtt       Part 1 + Part 2 on one timeline, sample name
   captions.json                     exactly what was uploaded as {key}_captions.json ({{name}})
-  player.html                       local preview: plays part1 → part2 with captions
+  {key}.json                        (en) the details file uploaded to catalog/activities/
+  {key}.locale.json                 (es, he) the `locales.{lang}` block to merge into {key}.json
+  player.html                       review player: part1 → part2 as one video, synced captions
+                                    (caption_tool.py build --archive / archive)
   takes/                            every raw HeyGen render and unused WAV, never deleted
 ```
+
+`python3 .github/skills/activity-media-pipeline/scripts/manifest.py status --remote --write`
+writes `routines/STATUS.md`: what has been made per activity and language (TTS, video,
+captions, player, published).
 
 Back up **every** render in `takes/` as soon as it downloads, named
 `part{1|2}_v{N}_{engine/avatar}_{outcome}.mp4`, where the outcome is the failure
@@ -220,7 +264,7 @@ Other variants in the same activity folder:
 
 - `current/`: full-length renders whose text matches
   [`routines_manifest.json`](routines_manifest.json) (`full_{child}.mp4` + `.mp3`).
-- `legacy/`: older full-length renders whose script matches no current text.
+- `legacy/`: older renders and script options whose text matches no current manifest script.
 - `routines/_duplicates/`: byte-identical copies kept out of the way.
 
 When adding a video, transcribe it and match the text against
@@ -241,4 +285,6 @@ guess from the file name.
 - [ ] `cues[0].end` = Part 1 video duration; Part 2 cues are offset by that duration
 - [ ] Greeting cue uses `{name}`
 - [ ] Files uploaded under canonical `avatars/{avatarId}/{activityKey}…` names
-- [ ] Sources archived in `kidocoach-assets/routines/{activityKey}/option_x/`
+- [ ] Sources archived in `kidocoach-assets/routines/{activityKey}/option_x/{lang}/`
+- [ ] Translations: text comes from `routines_manifest.{lang}.json`, each clip was checked by
+      transcription, and nothing was written into another language's folder

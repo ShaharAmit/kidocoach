@@ -24,8 +24,10 @@ import { getChildren } from '../services/profile';
 import { refreshPaidStatusFromRevenueCat } from '../services/subscription';
 import { ChildProfile } from '../types';
 import { colors, contentColumn, fs, ms, s, vs } from '../theme';
+import { useT } from '../hooks/useT';
 
 export default function ProfileScreen() {
+  const t = useT();
   const [user, setUser] = useState<User | null>(auth.currentUser);
   const [family, setFamily] = useState<ChildProfile[]>([]);
   const profile = family[0] ?? null;
@@ -66,9 +68,9 @@ export default function ProfileScreen() {
       if (!isAccountCancellation(err)) {
         const code = typeof err === 'object' && err !== null && 'code' in err ? err.code : undefined;
         setError(code === 'permission-denied'
-          ? 'Could not access this family. Deploy the account-scoped Firestore rules and try again.'
+          ? t('profile.errorPermissionDenied')
           : code === 'unavailable'
-            ? 'Could not recover or back up your family. Check your connection and try again.'
+            ? t('profile.errorUnavailable')
             : err instanceof Error && code === undefined ? err.message : getAccountErrorMessage(err));
       }
     } finally {
@@ -86,9 +88,9 @@ export default function ProfileScreen() {
       continueToApp();
     } else {
       Alert.alert(
-        'Set up your child',
-        'This account has no complete saved questionnaire. Your purchase access is unchanged; you will not need to buy an active subscription again.',
-        [{ text: 'Continue', onPress: () => router.replace('/onboarding/questionnaire') }]
+        t('profile.setUpChildTitle'),
+        t('profile.setUpChildBody'),
+        [{ text: t('common.continue'), onPress: () => router.replace('/onboarding/questionnaire') }]
       );
     }
   };
@@ -106,11 +108,11 @@ export default function ProfileScreen() {
       return;
     }
     Alert.alert(
-      'Switch family accounts?',
-      'Signing in loads that account\'s saved family instead of this device\'s setup. To keep the current setup, register or connect this guest account instead. Accounts are not merged.',
+      t('profile.switchFamilyTitle'),
+      t('profile.switchFamilyBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign in', onPress: () => { void performLogin(); } },
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('profile.signIn'), onPress: () => { void performLogin(); } },
       ]
     );
   };
@@ -120,22 +122,22 @@ export default function ProfileScreen() {
     const linkedUser = await registerParentWithEmail(email, password);
     setUser(linkedUser);
     setPassword('');
-    Alert.alert('Account connected', 'Your current family and routines are now connected to this parent account.');
+    Alert.alert(t('profile.connectedTitle'), t('profile.connectedByEmailBody'));
   });
 
   const connect = (provider: AccountProvider) => run(async () => {
     await backUpCurrentFamily();
     const linkedUser = await connectParentProvider(provider);
     setUser(linkedUser);
-    Alert.alert('Account connected', 'Use this sign-in on another device to recover your saved family and routines.');
+    Alert.alert(t('profile.connectedTitle'), t('profile.connectedByProviderBody'));
   });
 
   const requestSignOut = () => Alert.alert(
-    'Sign out?',
-    'Your linked family stays saved online. Its setup and routine reminders will be removed from this device. Signing out does not cancel your subscription.',
+    t('profile.signOutConfirmTitle'),
+    t('profile.signOutConfirmBody'),
     [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', onPress: () => { void run(async () => {
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('profile.signOut'), onPress: () => { void run(async () => {
         await clearLocalFamilySession();
         await signOutParent();
         await ensureAuth();
@@ -145,7 +147,7 @@ export default function ProfileScreen() {
   );
 
   const openSubscriptionSettings = async () => {
-    if (!(await requestParentalGate('This opens your store subscription settings.'))) return;
+    if (!(await requestParentalGate(t('profile.subscriptionSettingsGate')))) return;
     const url = Platform.OS === 'ios'
       ? 'https://apps.apple.com/account/subscriptions'
       : 'https://play.google.com/store/account/subscriptions';
@@ -158,7 +160,7 @@ export default function ProfileScreen() {
     } catch (err) {
       if (isAccountCancellation(err)) throw err;
       console.warn('[Profile] account deletion failed:', err);
-      throw new Error('Could not delete your account. Check your connection and try again.');
+      throw new Error(t('profile.errorDeleteFailed'));
     }
     // Full JS restart drops every in-memory listener, cache and hook still tied to the deleted UID.
     try {
@@ -169,17 +171,19 @@ export default function ProfileScreen() {
   });
 
   const requestDeleteAccount = async () => {
-    if (!(await requestParentalGate('Deleting the account is permanent.'))) return;
+    if (!(await requestParentalGate(t('profile.deleteGate')))) return;
+    const scope = family.length > 1
+      ? t(isLinked ? 'profile.deleteConfirmManyLinked' : 'profile.deleteConfirmManyGuest', { names: familyNames })
+      : profile
+        ? t(isLinked ? 'profile.deleteConfirmOneLinked' : 'profile.deleteConfirmOneGuest', { name: profile.childName })
+        : t(isLinked ? 'profile.deleteConfirmNoneLinked' : 'profile.deleteConfirmNoneGuest');
     Alert.alert(
-      'Delete account permanently?',
-      `This deletes ${family.length > 1 ? `every child's (${familyNames})` : profile ? `${profile.childName}'s` : 'your'} setup, routines, stars and ` +
-        `${isLinked ? 'your parent account' : 'this guest family'} from our servers and this device. ` +
-        'It cannot be undone.\n\nDeleting does not cancel an App Store or Google Play subscription — ' +
-        'cancel it in your store subscription settings first.',
+      t('profile.deleteConfirmTitle'),
+      `${scope} ${t('profile.deleteConfirmRest')}`,
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Manage subscription', onPress: openSubscriptionSettings },
-        { text: 'Delete', style: 'destructive', onPress: () => { void deleteAccount(); } },
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('profile.manageSubscription'), onPress: openSubscriptionSettings },
+        { text: t('common.delete'), style: 'destructive', onPress: () => { void deleteAccount(); } },
       ]
     );
   };
@@ -189,22 +193,18 @@ export default function ProfileScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {!isOnline ? (
-            <Text accessibilityRole="alert" style={styles.offline}>Connect to the internet to manage your account.</Text>
+            <Text accessibilityRole="alert" style={styles.offline}>{t('profile.offline')}</Text>
           ) : null}
           <View pointerEvents={isOnline ? 'auto' : 'none'} style={!isOnline && styles.offlineDisabled}>
           <View style={styles.card}>
             <MaterialCommunityIcons name="account-circle-outline" size={ms(64)} color={colors.primary} />
             <Text style={styles.title}>
-              {family.length === 1 ? `${family[0].childName}'s parent profile` : 'Parent profile'}
+              {family.length === 1 ? t('profile.titleForChild', { name: family[0].childName }) : t('profile.title')}
             </Text>
             <Text style={styles.subtitle}>
-              {isLinked ? user.email ?? 'Connected parent account' : 'Guest family on this device'}
+              {isLinked ? user.email ?? t('profile.connectedAccount') : t('profile.guestFamily')}
             </Text>
-            <Text style={styles.body}>
-              Connect an account to keep your children&apos;s setup and routines across devices, and to use
-              one subscription on both iPhone/iPad and Android: sign in with the same account on each device.
-              Purchase restoration only confirms paid access; it does not recover your family or identify your account.
-            </Text>
+            <Text style={styles.body}>{t('profile.intro')}</Text>
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             {busy ? <ActivityIndicator color={colors.primary} style={styles.spinner} /> : null}
 
@@ -212,35 +212,35 @@ export default function ProfileScreen() {
               <>
                 <TouchableOpacity disabled={busy || !profile} style={styles.button} onPress={() => { void run(async () => {
                   await backUpCurrentFamily();
-                  Alert.alert('Setup saved', 'Your complete questionnaire is backed up to this account.');
+                  Alert.alert(t('profile.backUpDoneTitle'), t('profile.backUpDoneBody'));
                 }); }}>
-                  <Text style={styles.buttonText}>Back up current setup</Text>
+                  <Text style={styles.buttonText}>{t('profile.backUp')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity disabled={busy} style={styles.secondaryButton} onPress={requestSignOut}>
-                  <Text style={styles.link}>Sign out</Text>
+                  <Text style={styles.link}>{t('profile.signOut')}</Text>
                 </TouchableOpacity>
               </>
             ) : (
               <>
                 <View style={styles.modeRow}>
                   <TouchableOpacity disabled={busy} onPress={() => { setMode('register'); setError(''); }}>
-                    <Text style={[styles.link, mode === 'register' && styles.selected]}>Register / connect</Text>
+                    <Text style={[styles.link, mode === 'register' && styles.selected]}>{t('profile.modeRegister')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity disabled={busy} onPress={() => { setMode('login'); setError(''); }}>
-                    <Text style={[styles.link, mode === 'login' && styles.selected]}>Sign in</Text>
+                    <Text style={[styles.link, mode === 'login' && styles.selected]}>{t('profile.signIn')}</Text>
                   </TouchableOpacity>
                 </View>
                 <TextInput style={styles.input} value={email} onChangeText={setEmail} editable={!busy}
-                  placeholder="Parent email" accessibilityLabel="Parent email" keyboardType="email-address"
+                  placeholder={t('profile.emailPlaceholder')} accessibilityLabel={t('profile.emailPlaceholder')} keyboardType="email-address"
                   autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" />
                 <TextInput style={styles.input} value={password} onChangeText={setPassword} editable={!busy}
-                  placeholder="Password" accessibilityLabel="Password" secureTextEntry autoCapitalize="none"
+                  placeholder={t('profile.passwordPlaceholder')} accessibilityLabel={t('profile.passwordPlaceholder')} secureTextEntry autoCapitalize="none"
                   autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                   textContentType={mode === 'register' ? 'newPassword' : 'password'} />
                 <TouchableOpacity disabled={busy || !email.trim() || !password} style={styles.button}
                   onPress={() => mode === 'register'
                     ? void register() : requestLogin(() => loginParentWithEmail(email, password))}>
-                  <Text style={styles.buttonText}>{mode === 'register' ? 'Register with email' : 'Sign in with email'}</Text>
+                  <Text style={styles.buttonText}>{mode === 'register' ? t('profile.registerWithEmail') : t('profile.signInWithEmail')}</Text>
                 </TouchableOpacity>
                 {providers.map((provider) => provider === 'apple' && Platform.OS !== 'ios' ? (
                   // Android has no native Apple button; this opens Apple's sign-in page (ADR-027).
@@ -250,7 +250,7 @@ export default function ProfileScreen() {
                       ? void connect(provider) : requestLogin(() => loginParentProvider(provider))}>
                     <MaterialCommunityIcons name="apple" size={ms(20)} color="#FFF" />
                     <Text style={styles.buttonText}>
-                      {mode === 'register' ? 'Continue with Apple' : 'Sign in with Apple'}
+                      {mode === 'register' ? t('profile.continueWithApple') : t('profile.signInWithApple')}
                     </Text>
                   </TouchableOpacity>
                 ) : provider === 'apple' ? (
@@ -271,29 +271,27 @@ export default function ProfileScreen() {
                     onPress={() => mode === 'register'
                       ? void connect(provider) : requestLogin(() => loginParentProvider(provider))}>
                     <Text style={styles.link}>
-                      {mode === 'register' ? 'Connect with' : 'Sign in with'} Google
+                      {mode === 'register' ? t('profile.connectWithGoogle') : t('profile.signInWithGoogle')}
                     </Text>
                   </TouchableOpacity>
                 ))}
                 <TouchableOpacity disabled={busy || !email.trim()} style={styles.secondaryButton}
                   onPress={() => { void run(async () => {
                     await resetParentPassword(email);
-                    Alert.alert('Check your email', 'If an account exists for this email, you will receive password reset instructions.');
+                    Alert.alert(t('profile.resetPasswordSentTitle'), t('profile.resetPasswordSentBody'));
                   }); }}>
-                  <Text style={styles.link}>Reset email password</Text>
+                  <Text style={styles.link}>{t('profile.resetPassword')}</Text>
                 </TouchableOpacity>
               </>
             )}
           </View>
 
           <View style={[styles.card, styles.dangerCard]}>
-            <Text style={styles.dangerTitle}>Delete account</Text>
-            <Text style={styles.body}>
-              Permanently remove your family&apos;s data from KidoCoach servers and this device.
-            </Text>
+            <Text style={styles.dangerTitle}>{t('profile.deleteAccount')}</Text>
+            <Text style={styles.body}>{t('profile.deleteAccountHint')}</Text>
             <TouchableOpacity disabled={busy} style={styles.dangerButton}
               accessibilityRole="button" onPress={() => { void requestDeleteAccount(); }}>
-              <Text style={styles.buttonText}>Delete account</Text>
+              <Text style={styles.buttonText}>{t('profile.deleteAccount')}</Text>
             </TouchableOpacity>
           </View>
           </View>

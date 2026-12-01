@@ -37,6 +37,8 @@ import { isMorningTime } from '../../utils/timeOfDay';
 import PageBackground from '../../components/PageBackground';
 import { InPageHeader } from '../../components/ScreenHeader';
 import { MOON_IMAGE, SUN_IMAGE } from '../../constants/images';
+import { t as translateNow } from '../../i18n';
+import { useT } from '../../hooks/useT';
 
 
 type DaySegment = 'morning' | 'evening';
@@ -238,6 +240,7 @@ async function remapLocalDailyCompletionForUpdatedActivities(
 
 export default function CreateRoutineScreen() {
   const insets = useSafeAreaInsets();
+  const t = useT();
   const sunSource = useLocalImage(SUN_IMAGE);
   const moonSource = useLocalImage(MOON_IMAGE);
   const [activeSegment, setActiveSegment] = useState<DaySegment>('morning');
@@ -302,8 +305,8 @@ export default function CreateRoutineScreen() {
       if (!mounted) return;
 
       if (!localProfile) {
-        Alert.alert('Finish setup first', 'Please complete the questionnaire to set up your child first.', [
-          { text: 'Go to setup', onPress: () => router.replace('/onboarding/questionnaire') },
+        Alert.alert(translateNow('activityManager.setupFirstTitle'), translateNow('activityManager.setupFirstBody'), [
+          { text: translateNow('activityManager.goToSetup'), onPress: () => router.replace('/onboarding/questionnaire') },
         ]);
         return;
       }
@@ -328,7 +331,7 @@ export default function CreateRoutineScreen() {
     loadData().catch((err) => {
       console.warn('[CreateRoutine] failed to load screen data:', err);
       if (!mounted) return;
-      Alert.alert('Load failed', 'Could not load routines. Please try again.');
+      Alert.alert(translateNow('activityManager.loadFailedTitle'), translateNow('activityManager.loadFailedBody'));
     });
 
     return () => {
@@ -391,20 +394,20 @@ export default function CreateRoutineScreen() {
 
   const applyTimePicker = useCallback(() => {
     if (!validateTime(timePicker.time)) {
-      Alert.alert('Invalid Time', 'Please select a valid time.');
+      Alert.alert(t('activityManager.invalidTimeTitle'), t('activityManager.invalidTimeBody'));
       return;
     }
     if (!isTimeInSegment(timePicker.time, timePicker.segment)) {
       Alert.alert(
-        'Time not allowed',
-        `Please choose a ${timePicker.segment} time for this ${timePicker.segment} routine.`
+        t('activityManager.timeNotAllowedTitle'),
+        t(timePicker.segment === 'morning' ? 'activityManager.timeNotAllowedMorning' : 'activityManager.timeNotAllowedEvening')
       );
       return;
     }
     const durationMinutes = Number(timePicker.durationMinutes);
     if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(timePicker.durationMinutes) ||
       !Number.isInteger(durationMinutes * 4) || durationMinutes < 0.25 || durationMinutes > 180) {
-      Alert.alert('Invalid duration', 'Choose a time from 0.25 to 180 minutes in 0.25-minute steps.');
+      Alert.alert(t('activityManager.invalidDurationTitle'), t('activityManager.invalidDurationBody'));
       return;
     }
 
@@ -456,18 +459,18 @@ export default function CreateRoutineScreen() {
     });
 
     setTimePicker((prev) => ({ ...prev, visible: false }));
-  }, [timePicker]);
+  }, [t, timePicker]);
 
   const handleSave = useCallback(async () => {
     if (!loaded || !profile) {
-      Alert.alert('Missing profile', 'Please complete child setup first.');
+      Alert.alert(t('activityManager.missingProfileTitle'), t('activityManager.missingProfileBody'));
       return;
     }
 
     const hasAnySelected =
       drafts.morning.entries.length > 0 || drafts.evening.entries.length > 0;
     if (!hasAnySelected) {
-      Alert.alert('No Activities', 'Please add at least one activity before saving.');
+      Alert.alert(t('activityManager.noActivitiesTitle'), t('activityManager.noActivitiesBody'));
       return;
     }
 
@@ -476,15 +479,15 @@ export default function CreateRoutineScreen() {
     );
 
     if (changedSegments.length === 0) {
-      Alert.alert('No changes', 'There are no routine changes to save.');
+      Alert.alert(t('activityManager.noChangesTitle'), t('activityManager.noChangesBody'));
       return;
     }
     for (const segment of changedSegments) {
       const invalidEntry = drafts[segment].entries.find((entry) => !isTimeInSegment(entry.time, segment));
       if (invalidEntry) {
         Alert.alert(
-          'Fix activity time',
-          `One of the ${segment} activities has a time outside the ${segment} range. Please update it and try again.`
+          t('activityManager.fixTimeTitle'),
+          t(segment === 'morning' ? 'activityManager.fixTimeMorning' : 'activityManager.fixTimeEvening')
         );
         return;
       }
@@ -495,7 +498,7 @@ export default function CreateRoutineScreen() {
     try {
       const user = await ensureAuth();
       if (profile.userId !== user.uid) {
-        throw new Error('The family account changed. Reopen the activity manager before saving.');
+        throw new Error(t('activityManager.accountChanged'));
       }
       const nextDrafts = cloneDrafts(drafts);
       const childId = childIdOf(profile);
@@ -574,17 +577,17 @@ export default function CreateRoutineScreen() {
       setOriginalDrafts(cloneDrafts(nextDrafts));
 
       Alert.alert(
-        '✅ Routines Saved!',
-        `${profile.childName}'s morning and evening routines were updated.`,
-        [{ text: 'Great!', onPress: () => router.replace('/') }]
+        t('activityManager.savedTitle'),
+        t('activityManager.savedBody', { name: profile.childName }),
+        [{ text: t('activityManager.savedAction'), onPress: () => router.replace('/') }]
       );
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      Alert.alert('Error', `Failed to save routines: ${message}`);
+      const message = err instanceof Error ? err.message : t('activityManager.unknownError');
+      Alert.alert(t('activityManager.errorTitle'), t('activityManager.saveFailedBody', { message }));
     } finally {
       setSaving(false);
     }
-  }, [drafts, loaded, originalDrafts, profile]);
+  }, [drafts, loaded, originalDrafts, profile, t]);
 
   return (
     <PageBackground variant={isEvening ? 'evening' : 'morning'} safeArea={false} style={styles.screen}>
@@ -593,7 +596,7 @@ export default function CreateRoutineScreen() {
       {!loaded ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Loading routines…</Text>
+          <Text style={styles.loadingText}>{t('activityManager.loading')}</Text>
         </View>
       ) : (
         <>
@@ -605,8 +608,8 @@ export default function CreateRoutineScreen() {
             {/* Custom in-page header row */}
             <InPageHeader
               title={familyChildren.length > 1 && profile
-                ? `${profile.childName}: ${activeSegment}`
-                : activeSegment === 'morning' ? 'Morning routines' : 'Evening routines'}
+                ? t(activeSegment === 'morning' ? 'activityManager.childTitleMorning' : 'activityManager.childTitleEvening', { name: profile.childName })
+                : t(activeSegment === 'morning' ? 'activityManager.titleMorning' : 'activityManager.titleEvening')}
               onBack={() => router.back()}
               evening={isEvening}
               icon={
@@ -628,7 +631,7 @@ export default function CreateRoutineScreen() {
                   activeOpacity={0.9}
                 >
                   <Text style={styles.headerSaveButtonText}>
-                    {saving ? 'Saving…' : isOnline ? 'Save ✓' : 'Offline'}
+                    {saving ? t('activityManager.saving') : isOnline ? t('activityManager.saveAction') : t('activityManager.offline')}
                   </Text>
                 </TouchableOpacity>
               }
@@ -642,7 +645,7 @@ export default function CreateRoutineScreen() {
                 activeOpacity={0.85}
               >
               <Text style={[styles.sectionTitle, isEvening && styles.sectionTitleEvening]}>
-                Toggle Routines
+                {t('activityManager.toggleRoutines')}
               </Text>
               <Text style={[styles.sectionChevron, isEvening && styles.sectionChevronEvening]}>
                 {segmentCollapsed ? '▾' : '▴'}
@@ -700,7 +703,7 @@ export default function CreateRoutineScreen() {
               activeOpacity={0.85}
             >
               <Text style={[styles.sectionTitle, isEvening && styles.sectionTitleEvening]}>
-                Selected activities
+                {t('activityManager.selectedTitle')}
               </Text>
               <Text style={[styles.sectionChevron, isEvening && styles.sectionChevronEvening]}>
                 {selectedCollapsed ? '▾' : '▴'}
@@ -710,10 +713,10 @@ export default function CreateRoutineScreen() {
               activeDraft.entries.length === 0 ? (
                 <View style={[styles.emptyCard, isEvening && styles.emptyCardEvening]}>
                   <Text style={[styles.emptyTitle, isEvening && styles.emptyTitleEvening]}>
-                    No activities selected yet
+                    {t('activityManager.emptyTitle')}
                   </Text>
                   <Text style={[styles.emptyHint, isEvening && styles.emptyHintEvening]}>
-                    Add one from the activity list below.
+                    {t('activityManager.emptyHint')}
                   </Text>
                 </View>
               ) : (
@@ -721,6 +724,8 @@ export default function CreateRoutineScreen() {
                   <ScrollView style={styles.selectedScroll} nestedScrollEnabled showsVerticalScrollIndicator={false}>
                     {activeDraft.entries.map((entry, index) => {
                       const activity = getActivityMeta(entry.key);
+                      const modeLabel = t(entry.durationMode === 'fixed' ? 'activityManager.modeFixed' : 'activityManager.modeVariable');
+                      const starsLabel = t('activityManager.stars', { count: entry.stars });
                       return (
                         <View key={entry.id} style={[styles.selectedRow, isEvening && styles.selectedRowEvening]}>
                           <Text style={[styles.selectedOrder, isEvening && styles.selectedOrderEvening]}>
@@ -731,14 +736,25 @@ export default function CreateRoutineScreen() {
                               {activity.emoji} {activity.label}
                             </Text>
                             <Text style={[styles.selectedDetail, isEvening && styles.selectedLabelEvening]}>
-                              {entry.time} · {entry.durationMinutes} min · {entry.durationMode} · {entry.stars} stars
+                              {t('activityManager.entryDetail', {
+                                time: entry.time,
+                                duration: t('activityManager.minutesShort', { count: entry.durationMinutes }),
+                                mode: modeLabel,
+                                stars: starsLabel,
+                              })}
                             </Text>
                           </View>
                           <TouchableOpacity
                             style={styles.editButton}
                             onPress={() => openEditTime(entry)}
                             activeOpacity={0.85}
-                            accessibilityLabel={`Edit ${activity.label}, ${entry.time}, ${entry.durationMinutes} minutes, ${entry.durationMode}, ${entry.stars} stars`}
+                            accessibilityLabel={t('activityManager.editEntryA11y', {
+                              label: activity.label,
+                              time: entry.time,
+                              duration: t('activityManager.minutesLong', { count: entry.durationMinutes }),
+                              mode: modeLabel,
+                              stars: starsLabel,
+                            })}
                           >
                             <Feather name="edit-2" size={s(17)} color={colors.primary} />
                           </TouchableOpacity>
@@ -763,7 +779,7 @@ export default function CreateRoutineScreen() {
               activeOpacity={0.85}
             >
               <Text style={[styles.sectionTitle, isEvening && styles.sectionTitleEvening]}>
-                {isEvening ? 'Evening' : 'Morning'} Activities
+                {t(isEvening ? 'activityManager.eveningActivities' : 'activityManager.morningActivities')}
               </Text>
               <Text style={[styles.sectionChevron, isEvening && styles.sectionChevronEvening]}>
                 {catalogCollapsed ? '▾' : '▴'}
@@ -806,7 +822,11 @@ export default function CreateRoutineScreen() {
                               isEvening && styles.catalogStateEvening,
                             ]}
                           >
-                            {selectedCount > 0 ? 'Added ✓' : `Add · ${defaultDurationMode(key)}`}
+                            {selectedCount > 0
+                              ? t('activityManager.added')
+                              : t('activityManager.addWithMode', {
+                                mode: t(defaultDurationMode(key) === 'fixed' ? 'activityManager.modeFixed' : 'activityManager.modeVariable'),
+                              })}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -828,13 +848,13 @@ export default function CreateRoutineScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>
-              {timePicker.mode === 'add' ? 'Add task' : 'Edit task'}
+              {timePicker.mode === 'add' ? t('activityManager.addTask') : t('activityManager.editTask')}
             </Text>
-            <Text style={styles.modalFieldLabel}>Task</Text>
+            <Text style={styles.modalFieldLabel}>{t('activityManager.task')}</Text>
             <Text style={styles.modalTaskName}>
               {pickerActivityKey ? getActivityMeta(pickerActivityKey).label : ''}
             </Text>
-            <Text style={styles.modalFieldLabel}>Time of task</Text>
+            <Text style={styles.modalFieldLabel}>{t('activityManager.timeOfTask')}</Text>
             <ScrollView style={styles.timeList} showsVerticalScrollIndicator={false}>
               {pickerTimeOptions.map((option) => {
                 const selected = option === timePicker.time;
@@ -851,7 +871,7 @@ export default function CreateRoutineScreen() {
                 );
               })}
             </ScrollView>
-            <Text style={styles.modalFieldLabel}>Time to finish task (minutes)</Text>
+            <Text style={styles.modalFieldLabel}>{t('activityManager.durationLabel')}</Text>
             <View style={styles.durationRow}>
               <TouchableOpacity
                 style={styles.durationButton}
@@ -860,7 +880,7 @@ export default function CreateRoutineScreen() {
                   ...prev,
                   durationMinutes: String(Math.max(0.25, Number(prev.durationMinutes) - 0.25)),
                 }))}
-                accessibilityLabel="Decrease task duration by 15 seconds"
+                accessibilityLabel={t('activityManager.decreaseDurationA11y')}
               >
                 <Feather name="minus" size={s(20)} color={colors.primary} />
               </TouchableOpacity>
@@ -875,9 +895,9 @@ export default function CreateRoutineScreen() {
                 keyboardType="decimal-pad"
                 maxLength={6}
                 selectTextOnFocus
-                accessibilityLabel="Time to finish task in minutes"
+                accessibilityLabel={t('activityManager.durationInputA11y')}
               />
-              <Text style={styles.durationUnit}>min</Text>
+              <Text style={styles.durationUnit}>{t('activityManager.minUnit')}</Text>
               <TouchableOpacity
                 style={styles.durationButton}
                 disabled={!canStepDuration || durationDraftValue >= 180}
@@ -885,12 +905,12 @@ export default function CreateRoutineScreen() {
                   ...prev,
                   durationMinutes: String(Math.min(180, Number(prev.durationMinutes) + 0.25)),
                 }))}
-                accessibilityLabel="Increase task duration by 15 seconds"
+                accessibilityLabel={t('activityManager.increaseDurationA11y')}
               >
                 <Feather name="plus" size={s(20)} color={colors.primary} />
               </TouchableOpacity>
             </View>
-            <Text style={styles.modalFieldLabel}>Finish timing</Text>
+            <Text style={styles.modalFieldLabel}>{t('activityManager.finishTiming')}</Text>
             <View style={styles.starOptions}>
               {(['fixed', 'variable'] as const).map((mode) => (
                 <TouchableOpacity
@@ -901,12 +921,12 @@ export default function CreateRoutineScreen() {
                   accessibilityState={{ selected: timePicker.durationMode === mode }}
                 >
                   <Text style={[styles.starOptionText, timePicker.durationMode === mode && styles.starOptionTextSelected]}>
-                    {mode === 'fixed' ? 'Fixed (0 left)' : 'Variable (25% left)'}
+                    {mode === 'fixed' ? t('activityManager.modeFixedOption') : t('activityManager.modeVariableOption')}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={styles.modalFieldLabel}>Stars</Text>
+            <Text style={styles.modalFieldLabel}>{t('activityManager.starsLabel')}</Text>
             <View style={styles.starOptions}>
               {([0, 1, 2] as const).map((stars) => (
                 <TouchableOpacity
@@ -917,7 +937,7 @@ export default function CreateRoutineScreen() {
                   accessibilityState={{ selected: timePicker.stars === stars }}
                 >
                   <Text style={[styles.starOptionText, timePicker.stars === stars && styles.starOptionTextSelected]}>
-                    {stars} {stars === 1 ? 'star' : 'stars'}
+                    {t('activityManager.stars', { count: stars })}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -927,10 +947,10 @@ export default function CreateRoutineScreen() {
                 style={[styles.modalButton, styles.modalCancel]}
                 onPress={() => setTimePicker((prev) => ({ ...prev, visible: false }))}
               >
-                <Text style={styles.modalCancelText}>Cancel</Text>
+                <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.modalButton, styles.modalConfirm]} onPress={applyTimePicker}>
-                <Text style={styles.modalConfirmText}>Confirm</Text>
+                <Text style={styles.modalConfirmText}>{t('activityManager.confirm')}</Text>
               </TouchableOpacity>
             </View>
           </View>

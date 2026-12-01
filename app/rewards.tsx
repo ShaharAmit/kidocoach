@@ -21,6 +21,7 @@ import { colors, contentColumn, fs, ms, vs } from '../theme';
 import { completionStorageKey } from '../utils/dailyCompletion';
 import { getTodayISO } from '../utils/date';
 import { isMorningTime } from '../utils/timeOfDay';
+import { useT } from '../hooks/useT';
 
 async function computeDailyProgress(routines: Routine[]): Promise<DailyProgress> {
   const today = getTodayISO();
@@ -57,6 +58,7 @@ async function computeDailyProgress(routines: Routine[]): Promise<DailyProgress>
 }
 
 export default function RewardsScreen() {
+  const t = useT();
   const pathname = usePathname();
   // Rewards always show the child being viewed on Home.
   const { activeChild, activeChildId, loading } = useFamily();
@@ -117,9 +119,9 @@ export default function RewardsScreen() {
   if (loading || !profile) {
     return (
       <PageBackground variant="clouds">
-        <Stack.Screen options={getNativeHeaderOptions('Rewards')} />
+        <Stack.Screen options={getNativeHeaderOptions(t('common.tabRewards'))} />
         <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>Loading rewards...</Text>
+          <Text style={styles.loadingText}>{t('rewards.loading')}</Text>
         </View>
       </PageBackground>
     );
@@ -127,13 +129,13 @@ export default function RewardsScreen() {
 
   return (
     <PageBackground variant="clouds">
-      <Stack.Screen options={getNativeHeaderOptions(`${profile.childName}'s Rewards`)} />
+      <Stack.Screen options={getNativeHeaderOptions(t('rewards.titleFor', { name: profile.childName }))} />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <StarBank totalStars={totalStars} />
 
         {/* Today's Journey Section */}
         <View style={styles.sectionContainer}>
-          <Text style={styles.sectionTitle}>Today&apos;s Journey</Text>
+          <Text style={styles.sectionTitle}>{t('rewards.todaysJourney')}</Text>
           {routines.length > 0 ? (
             <>
               <DailyProgressCard segment="morning" progress={dailyProgress} />
@@ -141,16 +143,16 @@ export default function RewardsScreen() {
             </>
           ) : (
             <View style={styles.emptyState}>
-              <Text style={styles.emptyStateText}>No routine configured yet</Text>
-              <Text style={styles.emptyStateSubtext}>Complete your setup to start earning stars!</Text>
+              <Text style={styles.emptyStateText}>{t('rewards.noRoutine')}</Text>
+              <Text style={styles.emptyStateSubtext}>{t('rewards.noRoutineHint')}</Text>
             </View>
           )}
         </View>
 
         {/* Info Box */}
         <View style={styles.infoBox}>
-          <Text style={styles.infoLabel}>💡 How to earn stars</Text>
-          <Text style={styles.infoText}>Complete your morning and evening activities to earn stars and unlock new levels!</Text>
+          <Text style={styles.infoLabel}>{t('rewards.howToEarnTitle')}</Text>
+          <Text style={styles.infoText}>{t('rewards.howToEarnBody')}</Text>
         </View>
       </ScrollView>
     </PageBackground>

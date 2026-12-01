@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 
+const { loadI18n } = require('./helpers/i18n.cjs');
+
 const root = path.dirname(require.resolve('../package.json'));
 
 function loadParentalLock({ uid = 'family', remote = null, remoteError = null } = {}) {
@@ -35,6 +37,7 @@ function loadParentalLock({ uid = 'family', remote = null, remoteError = null } 
       },
     },
     './firebase': { auth, db: {} },
+    '../i18n': loadI18n(),
   };
   const filename = path.join(root, 'services/parentalLock.ts');
   const source = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
@@ -171,13 +174,16 @@ test('resetting the PIN replaces the old one and clears an active lockout', asyn
   assert.deepEqual(await lock.verifyParentalPin('1357'), { status: 'ok' });
 });
 
-function loadChallenges() {
+function loadChallenges(i18n = loadI18n()) {
   const filename = path.join(root, 'utils/parentalChallenge.ts');
   const source = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   const module = { exports: {} };
-  new Function('require', 'module', 'exports', source)(() => { throw new Error('no deps'); }, module, module.exports);
+  new Function('require', 'module', 'exports', source)((id) => {
+    if (id === '../i18n') return i18n;
+    throw new Error(`Unexpected dependency: ${id}`);
+  }, module, module.exports);
   return module.exports;
 }
 
@@ -204,6 +210,27 @@ test('number words cover 0-99', () => {
   assert.equal(numberToWords(99), 'ninety-nine');
   assert.throws(() => numberToWords(100), RangeError);
   for (let n = 0; n <= 99; n += 1) assert.equal(wordsToNumber(numberToWords(n)), n);
+});
+
+test('gate questions are spelled out in Spanish and Hebrew too', () => {
+  const i18n = loadI18n();
+  const { numberToWords, newGateChallenge } = loadChallenges(i18n);
+  assert.deepEqual([0, 16, 21, 30, 47, 99].map((n) => numberToWords(n, 'es')),
+    ['cero', 'dieciséis', 'veintiuno', 'treinta', 'cuarenta y siete', 'noventa y nueve']);
+  assert.deepEqual([0, 12, 20, 47, 99].map((n) => numberToWords(n, 'he')),
+    ['אפס', 'שתים עשרה', 'עשרים', 'ארבעים ושבע', 'תשעים ותשע']);
+  for (const language of ['es', 'he']) {
+    const words = new Set();
+    for (let n = 0; n <= 99; n += 1) words.add(numberToWords(n, language));
+    assert.equal(words.size, 100, `${language}: every number has its own words`);
+  }
+
+  i18n.setLanguage('es');
+  assert.match(newGateChallenge().question, /^¿Cuánto es [a-zéó ]+ por [a-zéó ]+\?$/);
+  i18n.setLanguage('he');
+  const hebrew = newGateChallenge().question;
+  assert.match(hebrew, /^כמה זה .+ כפול .+\?$/);
+  assert.ok(!/\d/.test(hebrew), 'questions never show digits');
 });
 
 test('PIN recovery questions are harder than the everyday gate and answers match the words', () => {

@@ -1,0 +1,226 @@
+[
+  {
+    "id": "wake_up",
+    "title": "Despertar",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡Buenos días, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "El sol ya salió y una aventura nuevecita nos está esperando. Vamos a estirar los brazos bien alto hacia el cielo, abrir esos ojitos y empezar el día. ¡Cuando tú digas, empezamos!"
+      }
+    }
+  },
+  {
+    "id": "make_bed",
+    "title": "Tender la cama",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡Buenos días, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "¿Qué tal una misión súper divertida para esta mañana? Ahora mismo, tu cama se parece un poquito a un mar revuelto y lleno de olas, después de una noche loca de sueño. Vamos a hacer un poco de magia y a convertirla en una cama perfecta. Primero, sal de la cama. Agarra la parte de arriba de tu cobija. ¿Ya? Súbela hasta arriba del todo. Ahora, usa las manos para alisar todas esas arrugas grandes. Empuja las olas, llévalas hasta las orillas. Alisa, alisa, alisa. ¡Guau, mira eso! El agua se está quedando tranquila y lisita. Ahora, vamos a arreglar las almohadas esponjosas. Dales unas palmaditas, pum, pum, pum, para que queden suaves y perfectas. Aplana los bultitos, para que parezcan nubes bonitas descansando sobre el agua. Da un paso atrás y haz un gran saludo de capitán. Mira qué cama tan bonita. Ya puedes zarpar oficialmente hacia un gran día."
+      }
+    }
+  },
+  {
+    "id": "brush_teeth",
+    "title": "Cepillarse los dientes",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡A cepillarse los dientes, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "Vamos a dejar esa boca fresca y limpia. Pon la pasta en tu cepillo, y ¡a empezar! Primero, junta los dientes y sonríe bien grande. Cepilla los dientes de adelante con circulitos, vuelta y vuelta. Ahora lleva el cepillo a un lado. Cepilla la parte de afuera de tus dientes. Cepilla, cepilla, cepilla. Sigue con esos circulitos. Ahora pasa al otro lado. ¡Lo estás haciendo genial!"
+      }
+    }
+  },
+  {
+    "id": "eat_breakfast",
+    "title": "Desayunar",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡Hora del desayuno, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "Sigue comiendo, bocado a bocado. Recuerda: una pancita llena es un día feliz. ¡Qué bien te estás concentrando en tu comida!"
+      }
+    }
+  },
+  {
+    "id": "get_dressed",
+    "title": "Vestirse",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡A vestirse, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "¡Vamos a quitarnos la pijama y a ponernos tu ropa de superestrella! La camiseta por la cabeza, los brazos por las mangas, los pantalones, ¡uno, dos! ¡Mírate nada más! ¡Qué bien te ves!"
+      }
+    }
+  },
+  {
+    "id": "put_shoes_on",
+    "title": "Ponerse los zapatos",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡Muy bien, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "Última misión de la mañana. Vamos a ver qué tan rápido se ponen esos zapatos en tus pies. Pie izquierdo, pie derecho, y bien ajustados. ¡Guau! ¡Vámonos!"
+      }
+    }
+  },
+  {
+    "id": "comb_hair",
+    "title": "Peinarse",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡Vamos a peinarnos, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "Despacito y con calma. Si encontramos un nudo difícil, solo respira profundo mientras lo desenredamos. Qué bien lo haces, sin moverte nada. Suave, brillante y perfecto."
+      }
+    }
+  },
+  {
+    "id": "drink_water",
+    "title": "Tomar agua",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡Hora de tomar agua, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "Toma tu vaso o tu botella de agua, y da unos tragos bien grandes. Glu, glu, glu. Ah, qué refrescante. A tu cuerpo le encanta el agua. ¡Vamos a recargarnos de energía!"
+      }
+    }
+  },
+  {
+    "id": "homework",
+    "title": "Hacer la tarea",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡Muy bien, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "Es hora de un entrenamiento para el cerebro. Vamos a sentarnos en el escritorio y a tomar un lápiz. ¡Cuánta inteligencia! Tu cerebro se hace más y más fuerte con cada pregunta. ¡Vamos a hacerlo!"
+      }
+    }
+  },
+  {
+    "id": "eat_dinner",
+    "title": "Cenar",
+    "opt_a": {
+      "p1": {
+        "prompt": "Relaxing",
+        "text": "¡Hora de cenar, Mateo!"
+      },
+      "p2": {
+        "prompt": "Relaxing",
+        "text": "Tu batería de energía ya está un poquito baja después de tanto jugar. Vamos a comer algo delicioso para recargarla, y que puedas crecer con muchísima fuerza. Mmm, qué rico."
+      }
+    }
+  },
+  {
+    "id": "tidy_room",
+    "title": "Ordenar el cuarto",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡Qué día tan lleno de juegos, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "Tus juguetes se divirtieron muchísimo contigo hoy, pero, igual que tú, ya tienen un poquito de sueño. Es hora de la gran misión de rescate de juguetes. Vamos a imaginar que tu caja de juguetes y los estantes son sus casitas acogedoras, y que nuestro trabajo es ayudarlos a volver a salvo antes de dormir. Empecemos con los bloques o los LEGO. ¿Puedes encontrar todas las piezas en el piso? Vamos a recogerlas una por una. Una, dos, tres, cuatro. Sigue así. Déjalas con cuidado en su casita. Genial. Ahora, vamos a mirar otra vez por el cuarto. ¿Ves carritos, muñecos o figuras por ahí? Vamos a recogerlos. Lleva los juguetes pequeños zumbando por el cuarto, y estaciónalos justo donde van. Queremos que el piso quede completamente despejado, para que nadie se tropiece en la noche y tu cuarto se sienta súper tranquilo. Hagamos una última revisión con nuestros ojos especiales de superhéroe. Mira debajo de la cama, asómate debajo de la silla, y recoge esas últimas piezas. Muy bien. Ahora ponte de pie, bien alto, y respira hondo, muy hondo. Mira qué cuarto tan limpio y bonito. Los juguetes descansan a salvo, y tu cuarto ya es un lugar tranquilo y ordenado, perfecto para una noche de dulces sueños. ¡Qué orgullo me da todo tu esfuerzo!"
+      }
+    }
+  },
+  {
+    "id": "put_on_pajamas",
+    "title": "Ponerse la pijama",
+    "opt_a": {
+      "p1": {
+        "prompt": "Relaxing",
+        "text": "¡Hora de transformarse para la noche, Mateo!"
+      },
+      "p2": {
+        "prompt": "Relaxing",
+        "text": "Vamos a ponerte tu ropa especial para dormir. Un brazo adentro, el otro brazo adentro. Perfecto. Oficialmente, ya empieza la hora de relajarse."
+      }
+    }
+  },
+  {
+    "id": "bedtime_story",
+    "title": "Cuento para dormir",
+    "opt_a": {
+      "p1": {
+        "prompt": "Relaxing",
+        "text": "Hora del cuento, Mateo."
+      },
+      "p2": {
+        "prompt": "Relaxing",
+        "text": "Toma tu libro favorito y acurrúcate. Vamos a usar la imaginación y a vivir juntos una aventura tranquila. Mira esos dibujos, tan mágicos y llenos de paz."
+      }
+    }
+  },
+  {
+    "id": "go_to_sleep",
+    "title": "Ir a dormir",
+    "opt_a": {
+      "p1": {
+        "prompt": "Relaxing",
+        "text": "Lo lograste, Mateo."
+      },
+      "p2": {
+        "prompt": "Relaxing",
+        "text": "Todas tus misiones están completas. Ahora apoya la cabeza en tu almohada suavecita. Imagina que flotas sobre una nube grande y calientita. Respira profundo, y suelta el aire despacito. Buenas noches."
+      }
+    }
+  },
+  {
+    "id": "pack_backpack",
+    "title": "Preparar la mochila",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡Hora de la mochila, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "¿Qué tal la misión de hoy? ¡Vamos a preparar la mochila para un día increíble! Primer paso: ¡abre el cierre! ¡Zip, zap, zum! Mira, tu mochila ya está lista para tus cosas especiales. Paso uno: ¡toma tu botella de agua! Deslízala en el bolsillo de al lado. ¡Bum! ¡Poder de hidratación activado! Paso dos: ¡adentro va tu rica lonchera! Y si vas a la escuela de los grandes, el estuche y la carpeta también van adentro. ¡Mira nada más, qué manera de empacar! Una miradita rápida adentro... ¿Nos faltó algo? ¡No, todo está! Cierra el cierre hasta el final. ¡Clic, cerrada, y a rodar! ¡Lo hiciste sin ayuda de nadie! ¡Cuánta independencia! ¡Choca esos cinco en la pantalla! ¡Hoy vas a brillar!"
+      }
+    }
+  },
+  {
+    "id": "wash_face",
+    "title": "Lavarse la cara",
+    "opt_a": {
+      "p1": {
+        "prompt": "Encouraging",
+        "text": "¡Hora de lavarse la cara, Mateo!"
+      },
+      "p2": {
+        "prompt": "Encouraging",
+        "text": "¡Es hora de despertar esa carita linda y brillante! ¡Vamos a hacer nuestro súper chapuzón! Paso uno: ¡abre la llave! Deja el agua tibiecita y agradable. ¡Junta las manos como un tazoncito! Cierra los ojos suavecito... ¡y splash! ¡Uno, dos, salpica con cuidado! Uy, qué fresquito. Ahora frota suavemente tus mejillas, tu frente y tu nariz. ¡Frota, frota, magia para despertar! ¡Todo el sueño se fue con el agua! ¡Mira esa sonrisa brillante de superestrella! ¡Oficialmente, ya empezó un día genial! ¡Yuju!"
+      }
+    }
+  }
+]

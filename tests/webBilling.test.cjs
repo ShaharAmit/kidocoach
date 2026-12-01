@@ -376,6 +376,7 @@ test('native refresh invalidates positive cached access to pick up cross-platfor
   };
   const auth = { currentUser: { uid: 'family' } };
   const service = loadSource('services/purchases.ts', {
+    '../i18n': require('./helpers/i18n.cjs').loadI18n(),
     'react-native': { Platform: { OS: 'ios' } },
     'react-native-purchases': { __esModule: true, default: sdk },
     './firebase': { auth, ensureAuth: async () => auth.currentUser },

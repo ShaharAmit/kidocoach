@@ -233,6 +233,18 @@ kidocoach://routine/{routineId}
 
 expo-router intercepts this URL and renders `app/routine/[id].tsx` directly, even when the app is cold-started.
 
+## 🌍 Languages
+
+The app ships in English (default), Spanish and Hebrew (right-to-left); the parent switches in
+Settings → Language. One choice covers the app text, activity names, the coach's videos,
+greetings and captions. An activity that isn't recorded in the chosen language yet plays in English.
+
+- Strings live in `i18n/locales/{en,es,he}/<namespace>.ts`. Add a key to the English file and
+  `npm run typecheck` fails until Spanish and Hebrew have it too. Use `useT()` in components and
+  `t()` elsewhere; never hardcode user-visible text.
+- Translated activity media and texts: see [docs/ADDING_ACTIVITIES.md](docs/ADDING_ACTIVITIES.md#languages-spanish-hebrew).
+- Design and rules: ADR-028 in `.github/instructions/architecture-decisions.instructions.md`.
+
 ## 🎬 Activities & avatar videos
 
 Activities come from the cloud. To add or update one, see

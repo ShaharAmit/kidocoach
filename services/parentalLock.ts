@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { t } from '../i18n';
 
 /**
  * Parent-chosen unlock method for the parental gate. The config lives in SecureStore (hashed PIN
@@ -166,10 +167,10 @@ export async function getParentalLockSetupState(): Promise<ParentalLockSetupStat
  */
 export async function setParentalLock(method: ParentalLockMethod, pin?: string): Promise<{ backedUp: boolean }> {
   const userId = await currentUserId();
-  if (!userId) throw new Error('Sign in before setting a parent lock.');
+  if (!userId) throw new Error(t('services.lockSignInFirst'));
   const lock: StoredLock = { userId, method, updatedAt: Date.now() };
   if (method === 'pin') {
-    if (!pin || !isValidPin(pin)) throw new Error(`The PIN must be ${PIN_LENGTH} digits.`);
+    if (!pin || !isValidPin(pin)) throw new Error(t('services.lockPinLength', { length: PIN_LENGTH }));
     lock.pinSalt = Crypto.randomUUID();
     lock.pinHash = await hashPin(pin, lock.pinSalt);
   }
@@ -243,7 +244,7 @@ export async function clearLocalParentalLock(): Promise<void> {
 
 export function parentalLockLabel(method: ParentalLockMethod): string {
   switch (method) {
-    case 'pin': return '4-digit PIN';
-    case 'math': return 'Math question';
+    case 'pin': return t('services.lockPin');
+    case 'math': return t('services.lockMath');
   }
 }

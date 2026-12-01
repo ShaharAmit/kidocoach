@@ -9,6 +9,7 @@ import {
   isActivitySelectable,
 } from '../constants/activities';
 import { ActivityKey } from '../types';
+import { getLanguage, subscribeLanguage, translate } from '../i18n';
 import {
   CatalogAssetKind,
   CatalogAssetRef,
@@ -31,7 +32,9 @@ type CatalogSource = 'none' | 'device' | 'server';
 
 let parsed: ParsedCatalog | null = null;
 let source: CatalogSource = 'none';
+// Raw `activities` JSON of the applied catalog, and the language it was parsed for.
 let signature = '';
+let appliedLanguage = getLanguage();
 let revision = 0;
 let cacheLoad: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -50,7 +53,8 @@ function applyRaw(raw: unknown, nextSource: CatalogSource): boolean {
   const activities = raw && typeof raw === 'object' ? (raw as { activities?: unknown }).activities : undefined;
   if (!activities || typeof activities !== 'object') return false;
   const json = JSON.stringify(activities);
-  if (json === signature) {
+  const language = getLanguage();
+  if (json === signature && language === appliedLanguage) {
     if (nextSource === 'server') source = 'server';
     return false;
   }
@@ -58,11 +62,17 @@ function applyRaw(raw: unknown, nextSource: CatalogSource): boolean {
   const next = parseActivityCatalog({ activities }, {
     appVersion: appVersion(),
     avatarId: DEFAULT_CATALOG_AVATAR_ID,
+    language,
+    fallbackTexts: {
+      subtitle: translate(language, 'common.activityFallbackSubtitle'),
+      greeting: translate(language, 'common.activityFallbackGreeting'),
+    },
   });
   if (!next) return false;
 
   parsed = next;
   signature = json;
+  appliedLanguage = language;
   source = nextSource;
   applyActivityDefinitions(next.definitions);
   notify();
@@ -72,6 +82,16 @@ function applyRaw(raw: unknown, nextSource: CatalogSource): boolean {
   }
   return true;
 }
+
+// A new family language re-reads the same catalog: names, greeting texts and media refs change.
+subscribeLanguage(() => {
+  if (!signature || getLanguage() === appliedLanguage) return;
+  try {
+    applyRaw({ activities: JSON.parse(signature) }, source);
+  } catch (err) {
+    console.warn('[ActivityCatalog] Failed to re-apply the catalog for the new language:', err);
+  }
+});
 
 /** Restores the last server catalog from disk. Safe to call repeatedly. */
 export function loadCachedActivityCatalog(): Promise<void> {

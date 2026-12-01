@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors, fs, s, vs } from '../theme';
+import { BACK_CHEVRON } from '../utils/rtl';
 
 /**
  * Shared header building blocks so every screen speaks the same visual
@@ -52,7 +53,7 @@ export function InPageHeader({ title, onBack, evening, icon, right }: InPageHead
     <View style={styles.rowWrap}>
       {onBack ? (
         <TouchableOpacity style={styles.backButton} onPress={onBack} hitSlop={10} activeOpacity={0.85}>
-          <Text style={[styles.backChevron, evening && styles.backChevronEvening]}>‹</Text>
+          <Text style={[styles.backChevron, evening && styles.backChevronEvening]}>{BACK_CHEVRON}</Text>
         </TouchableOpacity>
       ) : (
         <View style={styles.backButtonSpacer} />

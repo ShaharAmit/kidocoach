@@ -144,6 +144,8 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     backgroundColor: colors.morningBg,
     overflow: 'hidden',
+    // Sprites drift with translateX, which React Native does not mirror for Hebrew.
+    direction: 'ltr',
   },
   cloud: {
     position: 'absolute',

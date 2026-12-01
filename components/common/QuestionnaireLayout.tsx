@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, contentColumn, fs, ms, s, vs } from '../../theme';
+import { useT } from '../../hooks/useT';
 
 export interface QuestionnaireStep {
   id: string;
@@ -29,6 +30,7 @@ export default function QuestionnaireLayout({
   onSubmit,
   isLoading = false,
 }: QuestionnaireLayoutProps) {
+  const t = useT();
   const [currentStepIndex, setCurrentStepIndex] = React.useState(0);
   const [data, setData] = React.useState<Record<string, any>>({});
   const [submitting, setSubmitting] = React.useState(false);
@@ -76,7 +78,7 @@ export default function QuestionnaireLayout({
         <View style={styles.header}>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.stepCounter}>
-            Step {currentStepIndex + 1} of {steps.length}
+            {t('onboarding.stepCounter', { current: currentStepIndex + 1, total: steps.length })}
           </Text>
         </View>
 
@@ -106,7 +108,7 @@ export default function QuestionnaireLayout({
             onPress={handlePrev}
             disabled={isFirstStep || isLoading || submitting}
           >
-            <Text style={[styles.buttonText, styles.secondaryButtonText]}>Back</Text>
+            <Text style={[styles.buttonText, styles.secondaryButtonText]}>{t('common.back')}</Text>
           </TouchableOpacity>
 
           {isLastStep ? (
@@ -116,7 +118,7 @@ export default function QuestionnaireLayout({
               disabled={isLoading || submitting}
             >
               <Text style={styles.buttonText}>
-                {submitting ? 'Submitting...' : 'Complete'}
+                {submitting ? t('onboarding.submitting') : t('onboarding.complete')}
               </Text>
             </TouchableOpacity>
           ) : (
@@ -125,7 +127,7 @@ export default function QuestionnaireLayout({
               onPress={handleNext}
               disabled={isLoading}
             >
-              <Text style={styles.buttonText}>Next</Text>
+              <Text style={styles.buttonText}>{t('common.next')}</Text>
             </TouchableOpacity>
           )}
         </View>

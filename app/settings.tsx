@@ -28,6 +28,10 @@ import ParentLockSetup from '../components/ParentLockSetup';
 import ParentLockFirstRun from '../components/ParentLockFirstRun';
 import { getParentalLockMethod, parentalLockLabel, type ParentalLockMethod } from '../services/parentalLock';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LANGUAGES, type Language } from '../i18n';
+import { useLanguage, useT } from '../hooks/useT';
+import { changeLanguage, languageChangeRestartsApp } from '../services/language';
+import { FORWARD_CHEVRON } from '../utils/rtl';
 
 const LEGAL_BASE_URL = 'https://kidocoach.app';
 
@@ -42,6 +46,9 @@ export default function SettingsScreen() {
   const [removingChildId, setRemovingChildId] = useState<string | null>(null);
   const [lockMethod, setLockMethod] = useState<ParentalLockMethod | null>(null);
   const [isEditingLock, setIsEditingLock] = useState(false);
+  const [changingLanguage, setChangingLanguage] = useState<Language | null>(null);
+  const t = useT();
+  const language = useLanguage();
 
   useEffect(() => {
     let mounted = true;
@@ -87,13 +94,13 @@ export default function SettingsScreen() {
       await clearAllLocalCachedAssets();
 
       Alert.alert(
-        'Questionnaire reset',
-        'Profile, routines, and star counting were reset. You will now set up again from the questionnaire.',
-        [{ text: 'OK', onPress: () => router.replace('/onboarding/questionnaire' as never) }]
+        t('settings.resetDoneTitle'),
+        t('settings.resetDoneBody'),
+        [{ text: t('common.ok'), onPress: () => router.replace('/onboarding/questionnaire' as never) }]
       );
     } catch (err) {
       console.warn('[Settings] reset questionnaire failed:', err);
-      Alert.alert('Reset failed', 'Could not reset right now. Check your connection and try again.');
+      Alert.alert(t('settings.resetFailedTitle'), t('settings.resetFailedBody'));
     } finally {
       setIsResetting(false);
     }
@@ -106,7 +113,7 @@ export default function SettingsScreen() {
       await removeChild(childIdOf(child));
     } catch (err) {
       console.warn('[Settings] remove child failed:', err);
-      Alert.alert('Could not remove', `${child.childName} was not removed. Check your connection and try again.`);
+      Alert.alert(t('settings.removeFailedTitle'), t('settings.removeFailedBody', { name: child.childName }));
     } finally {
       setRemovingChildId(null);
     }
@@ -114,25 +121,23 @@ export default function SettingsScreen() {
 
   const confirmRemoveChild = (child: ChildProfile) => {
     Alert.alert(
-      `Remove ${child.childName}?`,
-      `This permanently deletes ${child.childName}'s routines, stars and trophies from every device. It cannot be undone.`,
+      t('settings.removeConfirmTitle', { name: child.childName }),
+      t('settings.removeConfirmBody', { name: child.childName }),
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Remove', style: 'destructive', onPress: () => { void handleRemoveChild(child); } },
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.remove'), style: 'destructive', onPress: () => { void handleRemoveChild(child); } },
       ]
     );
   };
 
   const confirmResetQuestionnaire = () => {
     Alert.alert(
-      'Reset questionnaire?',
-      familyChildren.length > 1
-        ? 'This removes all children with their routines and stars, and takes you back to setup.'
-        : 'This will reset app counting and routines, clear the profile, and take you back to setup.',
+      t('settings.resetConfirmTitle'),
+      t(familyChildren.length > 1 ? 'settings.resetConfirmBodyMany' : 'settings.resetConfirmBodyOne'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Reset questionnaire',
+          text: t('settings.reset'),
           style: 'destructive',
           onPress: handleResetQuestionnaire,
         },
@@ -145,37 +150,34 @@ export default function SettingsScreen() {
     setIsClearingCache(true);
     try {
       await clearAllLocalCachedAssets();
-      Alert.alert(
-        'Cache cleared',
-        'All locally cached videos, merged videos, audio, and captions were removed. They will be re-downloaded and rebuilt next time you open a routine.'
-      );
+      Alert.alert(t('settings.cacheClearedTitle'), t('settings.cacheClearedBody'));
     } catch (err) {
       console.warn('[Settings] failed to clear cached assets:', err);
-      Alert.alert('Clear failed', 'Could not clear cached assets right now. Please try again.');
+      Alert.alert(t('settings.clearFailedTitle'), t('settings.clearFailedBody'));
     } finally {
       setIsClearingCache(false);
     }
   };
 
   const openLegalPage = async (path: 'privacy' | 'terms') => {
-    if (!(await requestParentalGate('This opens a web page outside the app.'))) return;
+    if (!(await requestParentalGate(t('settings.legalGate')))) return;
     // `app=1` shows the page without the website's menu and sign-up links (ADR-016).
     Linking.openURL(`${LEGAL_BASE_URL}/${path}?app=1`).catch(() => {});
   };
 
   const confirmClearCache = () => {
     Alert.alert(
-      'Clear cached media?',
-      'This removes downloaded videos, merged videos, audio, and captions from this device (your profile and routines are kept). They will be re-downloaded and rebuilt automatically.',
+      t('settings.clearCacheConfirmTitle'),
+      t('settings.clearCacheConfirmBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Clear cache', style: 'destructive', onPress: handleClearCache },
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('settings.clearCacheConfirmAction'), style: 'destructive', onPress: handleClearCache },
       ]
     );
   };
 
   const openParentLockEditor = async () => {
-    if (!(await requestParentalGate('Confirm it is you before changing the parent lock.'))) return;
+    if (!(await requestParentalGate(t('settings.parentLockGate')))) return;
     setIsEditingLock(true);
   };
 
@@ -189,7 +191,7 @@ export default function SettingsScreen() {
       await saveChildProfile(updatedProfile);
     } catch (err) {
       console.warn('[Settings] failed to save caption preference:', err);
-      Alert.alert('Save failed', 'Could not save the caption preference on this device.');
+      Alert.alert(t('settings.saveFailedTitle'), t('settings.captionsSaveFailed'));
       return;
     } finally {
       setIsSavingCaptions(false);
@@ -198,39 +200,67 @@ export default function SettingsScreen() {
       await saveUserProfileDoc(updatedProfile);
     } catch (err) {
       console.warn('[Settings] caption backup failed:', err);
-      Alert.alert('Saved on this device', 'The caption preference could not be backed up. Use Profile to back up your setup when connected.');
+      Alert.alert(t('settings.savedOnDeviceTitle'), t('settings.captionsBackupFailed'));
     }
+  };
+
+  const applyLanguage = async (next: Language) => {
+    setChangingLanguage(next);
+    try {
+      await changeLanguage(next);
+    } catch (err) {
+      console.warn('[Settings] failed to change language:', err);
+      Alert.alert(t('settings.languageFailedTitle'), t('settings.languageFailedBody'));
+    } finally {
+      setChangingLanguage(null);
+    }
+  };
+
+  const handleSelectLanguage = (next: Language, nativeName: string) => {
+    if (next === language || changingLanguage) return;
+    if (!languageChangeRestartsApp(next)) {
+      void applyLanguage(next);
+      return;
+    }
+    Alert.alert(
+      t('settings.languageRestartTitle', { language: nativeName }),
+      t('settings.languageRestartBody'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('settings.languageSwitch'), onPress: () => { void applyLanguage(next); } },
+      ]
+    );
   };
 
   return (
     <PageBackground variant="clouds">
-      <Stack.Screen options={getNativeHeaderOptions('Settings', 'Parent controls')} />
+      <Stack.Screen options={getNativeHeaderOptions(t('settings.title'), t('settings.subtitle'))} />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <View style={[styles.card, styles.profileCard]}>
           <View style={styles.cardHeader}>
             <View style={styles.cardHeaderTextWrap}>
-              <Text style={styles.cardTitle}>{profile?.childName ?? 'Your child'}</Text>
+              <Text style={styles.cardTitle}>{profile?.childName ?? t('common.yourChild')}</Text>
             </View>
           </View>
 
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Name</Text>
-            <Text style={styles.infoValue}>{profile?.childName ?? 'Not set'}</Text>
+            <Text style={styles.infoLabel}>{t('settings.name')}</Text>
+            <Text style={styles.infoValue}>{profile?.childName ?? t('common.notSet')}</Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Age</Text>
+            <Text style={styles.infoLabel}>{t('settings.age')}</Text>
             <Text style={styles.infoValue}>{profile?.age ?? '—'}</Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Stars</Text>
+            <Text style={styles.infoLabel}>{t('settings.stars')}</Text>
             <Text style={styles.infoValue}>⭐ {starsCount}</Text>
           </View>
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Children ({familyChildren.length} of {MAX_CHILDREN})</Text>
+          <Text style={styles.cardTitle}>{t('settings.childrenTitle', { count: familyChildren.length, max: MAX_CHILDREN })}</Text>
           <Text style={styles.actionSubtitle}>
-            One subscription covers every child. Each child has their own routines, stars and reminders.
+            {t('settings.childrenHint')}
           </Text>
           {familyChildren.map((child) => {
             const id = childIdOf(child);
@@ -241,12 +271,12 @@ export default function SettingsScreen() {
                   style={styles.childInfo}
                   disabled={viewing}
                   accessibilityRole="button"
-                  accessibilityLabel={viewing ? `${child.childName}, viewing` : `View ${child.childName}`}
+                  accessibilityLabel={t(viewing ? 'settings.childViewingA11y' : 'settings.childViewA11y', { name: child.childName })}
                   onPress={() => { void switchChild(id); }}
                 >
                   <Text style={styles.childName} numberOfLines={1}>{child.childName}</Text>
                   <Text style={styles.childMeta}>
-                    Age {child.age} · {viewing ? 'Viewing now' : 'Tap to view'}
+                    {t(viewing ? 'settings.childMetaViewing' : 'settings.childMetaTap', { age: child.age })}
                   </Text>
                 </TouchableOpacity>
                 {familyChildren.length > 1 ? (
@@ -256,12 +286,12 @@ export default function SettingsScreen() {
                     <TouchableOpacity
                       disabled={!isOnline || removingChildId !== null}
                       accessibilityRole="button"
-                      accessibilityLabel={`Remove ${child.childName}`}
+                      accessibilityLabel={t('settings.removeChildA11y', { name: child.childName })}
                       accessibilityState={{ disabled: !isOnline || removingChildId !== null }}
                       style={(!isOnline || removingChildId !== null) && styles.actionCardDisabled}
                       onPress={() => confirmRemoveChild(child)}
                     >
-                      <Text style={styles.childRemove}>Remove</Text>
+                      <Text style={styles.childRemove}>{t('common.remove')}</Text>
                     </TouchableOpacity>
                   )
                 ) : null}
@@ -277,7 +307,7 @@ export default function SettingsScreen() {
               onPress={() => router.push('/onboarding/questionnaire?child=new' as never)}
             >
               <Text style={styles.addChildText}>
-                {isOnline ? '＋ Add a child' : 'Connect to the internet to add a child'}
+                {t(isOnline ? 'settings.addChild' : 'settings.addChildOffline')}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -285,7 +315,7 @@ export default function SettingsScreen() {
 
         <View style={[styles.card, styles.avatarCard]}>
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Show Subtitles</Text>
+            <Text style={styles.infoLabel}>{t('settings.showSubtitles')}</Text>
             <Switch
               value={profile?.showCaptions ?? true}
               onValueChange={handleToggleCaptions}
@@ -295,15 +325,52 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>{t('settings.languageTitle')}</Text>
+          <Text style={styles.actionSubtitle}>
+            {t(isOnline ? 'settings.languageHint' : 'settings.languageOffline')}
+          </Text>
+          <View style={styles.languageRow} accessibilityRole="radiogroup">
+            {LANGUAGES.map(({ code, nativeName }) => {
+              const selected = code === language;
+              // Only the chosen language's media is on the device (ADR-029), so switching needs a connection.
+              const chipDisabled = changingLanguage !== null || (!isOnline && !selected);
+              return (
+                <TouchableOpacity
+                  key={code}
+                  style={[
+                    styles.languageChip,
+                    selected && styles.languageChipSelected,
+                    !isOnline && !selected && styles.actionCardDisabled,
+                  ]}
+                  disabled={chipDisabled}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected, disabled: chipDisabled }}
+                  accessibilityLabel={nativeName}
+                  onPress={() => handleSelectLanguage(code, nativeName)}
+                >
+                  {changingLanguage === code ? (
+                    <ActivityIndicator color={colors.textInk} />
+                  ) : (
+                    <Text style={[styles.languageChipText, selected && styles.languageChipTextSelected]}>
+                      {nativeName}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
         <TouchableOpacity style={[styles.card, styles.actionCard]} onPress={() => void openParentLockEditor()}>
           <View style={styles.rowBetween}>
             <View style={styles.actionTextWrap}>
-              <Text style={styles.actionTitle}>Parent lock</Text>
+              <Text style={styles.actionTitle}>{t('settings.parentLock')}</Text>
               <Text style={styles.actionSubtitle}>
-                {lockMethod ? parentalLockLabel(lockMethod) : 'Loading…'}
+                {lockMethod ? parentalLockLabel(lockMethod) : t('common.loading')}
               </Text>
             </View>
-            <Text style={styles.chevron}>›</Text>
+            <Text style={styles.chevron}>{FORWARD_CHEVRON}</Text>
           </View>
         </TouchableOpacity>
 
@@ -315,12 +382,12 @@ export default function SettingsScreen() {
         >
           <View style={styles.rowBetween}>
             <View style={styles.actionTextWrap}>
-              <Text style={styles.actionTitle}>Activity Manager</Text>
+              <Text style={styles.actionTitle}>{t('common.activityManager')}</Text>
               <Text style={styles.actionSubtitle}>
-                {isOnline ? 'Manage child activities and routines.' : 'Connect to the internet to change activities.'}
+                {t(isOnline ? 'settings.activityManagerHint' : 'settings.activityManagerOffline')}
               </Text>
             </View>
-            <Text style={styles.chevron}>›</Text>
+            <Text style={styles.chevron}>{FORWARD_CHEVRON}</Text>
           </View>
         </TouchableOpacity>
 
@@ -331,28 +398,28 @@ export default function SettingsScreen() {
         >
           <View style={styles.rowBetween}>
             <View style={styles.actionTextWrap}>
-              <Text style={styles.actionTitle}>Clear cached media</Text>
+              <Text style={styles.actionTitle}>{t('settings.clearCache')}</Text>
               <Text style={styles.actionSubtitle}>
-                Redownload videos, audio, and captions (keeps your profile and routines).
+                {t('settings.clearCacheHint')}
               </Text>
             </View>
             {isClearingCache ? (
               <ActivityIndicator color={colors.textMuted} />
             ) : (
-              <Text style={styles.chevron}>›</Text>
+              <Text style={styles.chevron}>{FORWARD_CHEVRON}</Text>
             )}
           </View>
         </TouchableOpacity>
 
         <View style={[styles.card, styles.actionCard]}>
-          <Text style={styles.actionTitle}>Privacy & terms</Text>
-          <Text style={styles.actionSubtitle}>What we store about your family and how to delete it.</Text>
+          <Text style={styles.actionTitle}>{t('settings.legalTitle')}</Text>
+          <Text style={styles.actionSubtitle}>{t('settings.legalHint')}</Text>
           <View style={styles.legalRow}>
             <TouchableOpacity onPress={() => { void openLegalPage('privacy'); }} accessibilityRole="link">
-              <Text style={styles.legalLink}>Privacy Policy</Text>
+              <Text style={styles.legalLink}>{t('settings.privacyPolicy')}</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => { void openLegalPage('terms'); }} accessibilityRole="link">
-              <Text style={styles.legalLink}>Terms</Text>
+              <Text style={styles.legalLink}>{t('settings.terms')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -364,12 +431,12 @@ export default function SettingsScreen() {
         >
           <View style={styles.rowBetween}>
             <View style={styles.actionTextWrap}>
-              <Text style={styles.resetTitle}>Reset questionnaire</Text>
+              <Text style={styles.resetTitle}>{t('settings.reset')}</Text>
               <Text style={styles.resetSubtitle}>
-                Resets app counting and routines, then takes you back to setup.
+                {t('settings.resetHint')}
               </Text>
             </View>
-            <Text style={styles.resetChevron}>›</Text>
+            <Text style={styles.resetChevron}>{FORWARD_CHEVRON}</Text>
           </View>
         </TouchableOpacity>
       </ScrollView>
@@ -378,7 +445,7 @@ export default function SettingsScreen() {
           {lockMethod ? (
             <ParentLockSetup
               initialMethod={lockMethod}
-              doneLabel="Save"
+              doneLabel={t('common.save')}
               onCancel={() => setIsEditingLock(false)}
               onDone={(method) => {
                 setLockMethod(method);
@@ -464,7 +531,7 @@ const styles = StyleSheet.create({
   },
   childInfo: {
     flex: 1,
-    paddingRight: ms(10),
+    paddingEnd: ms(10),
   },
   childName: {
     fontSize: fs(16),
@@ -481,7 +548,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.dangerStrong,
     paddingVertical: vs(6),
-    paddingLeft: ms(8),
+    paddingStart: ms(8),
   },
   addChildButton: {
     marginTop: vs(8),
@@ -494,6 +561,34 @@ const styles = StyleSheet.create({
     fontSize: fs(15),
     fontWeight: '800',
     color: colors.textInk,
+  },
+  languageRow: {
+    flexDirection: 'row',
+    gap: ms(8),
+    marginTop: vs(10),
+  },
+  languageChip: {
+    flex: 1,
+    minHeight: vs(44),
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: ms(12),
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: ms(6),
+  },
+  languageChipSelected: {
+    backgroundColor: colors.textInk,
+    borderColor: colors.textInk,
+  },
+  languageChipText: {
+    fontSize: fs(15),
+    fontWeight: '800',
+    color: colors.textInk,
+  },
+  languageChipTextSelected: {
+    color: colors.white,
   },
   actionCard: {
     backgroundColor: '#F1F5F9',
@@ -513,7 +608,7 @@ const styles = StyleSheet.create({
   },
   actionTextWrap: {
     flex: 1,
-    paddingRight: ms(8),
+    paddingEnd: ms(8),
   },
   actionTitle: {
     fontSize: fs(17),

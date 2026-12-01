@@ -28,26 +28,36 @@ import { scheduleTrialEndingNotification, cancelTrialEndingNotification } from '
 import { PAYWALL_IMAGES } from '../constants/paywallImages';
 import { colors, contentColumn, fs, ms, s, vs } from '../theme';
 import { requestParentalGate } from '../components/ParentalGate';
+import { useT } from '../hooks/useT';
+import { t as translateNow, type Translate } from '../i18n';
 
 const LEGAL_BASE_URL = 'https://kidocoach.app';
 const TRIAL_NOTIFY_ID_KEY = 'trial_notify_id_v1';
 
-const FALLBACK_YEARLY_PRICE = '$49.99/year';
-const FALLBACK_THREE_MONTH_PRICE = '$24.99/3 months';
+const FALLBACK_YEARLY_PRICE = '$49.99';
+const FALLBACK_THREE_MONTH_PRICE = '$24.99';
 
-function monthlyBreakdown(priceString: string, price: number, months: number): string {
+function monthlyBreakdown(t: Translate, priceString: string, price: number, months: number): string {
   const currencySymbol = priceString.replace(/[\d.,\s]/g, '') || '$';
-  return `${currencySymbol}${(price / months).toFixed(2)} / month`;
+  return t('paywall.pricePerMonth', { price: `${currencySymbol}${(price / months).toFixed(2)}` });
 }
+
+const TRIAL_UNIT_KEYS = {
+  day: 'paywall.trialDays',
+  week: 'paywall.trialWeeks',
+  month: 'paywall.trialMonths',
+  year: 'paywall.trialYears',
+} as const;
 
 // Free trial length from the store's introductory offer (e.g. "1 week"), or null when the
 // product has none. Never advertise a trial the store doesn't actually grant.
-function freeTrialLength(pkg?: PurchasesPackage): string | null {
+function freeTrialLength(t: Translate, pkg?: PurchasesPackage): string | null {
   const intro = pkg?.product.introPrice;
   if (!intro || intro.price !== 0 || intro.periodNumberOfUnits <= 0) return null;
   const count = intro.periodNumberOfUnits * Math.max(intro.cycles, 1);
   const unit = intro.periodUnit.toLowerCase();
-  return `${count} ${unit}${count === 1 ? '' : 's'}`;
+  const key = (TRIAL_UNIT_KEYS as Partial<Record<string, (typeof TRIAL_UNIT_KEYS)[keyof typeof TRIAL_UNIT_KEYS]>>)[unit];
+  return key ? t(key, { count }) : `${count} ${unit}${count === 1 ? '' : 's'}`;
 }
 
 type PlanCardProps = {
@@ -86,6 +96,7 @@ function PlanCard({ title, badge, monthlyLabel, billedLabel, selected, onPress }
 }
 
 export default function PaywallScreen() {
+  const t = useT();
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
   const [loadingOfferings, setLoadingOfferings] = useState(true);
   const [selectedPlan, setSelectedPlan] = useState<'annual' | 'three_month'>('annual');
@@ -109,7 +120,7 @@ export default function PaywallScreen() {
       })
       .catch((err: unknown) => {
         console.warn('[Paywall] Failed to load purchase access:', err);
-        if (mounted) Alert.alert('Plans unavailable', 'Check your connection and try opening the paywall again.');
+        if (mounted) Alert.alert(translateNow('paywall.plansUnavailableTitle'), translateNow('paywall.plansUnavailableOnOpen'));
       })
       .finally(() => {
         if (mounted) setLoadingOfferings(false);
@@ -131,28 +142,28 @@ export default function PaywallScreen() {
   const selectedPackage = selectedPlan === 'annual' ? annualPackage : threeMonthPackage;
 
   const yearlyMonthly = annualPackage
-    ? monthlyBreakdown(annualPackage.product.priceString, annualPackage.product.price, 12)
-    : '$4.17 / month';
-  const yearlyBilled = annualPackage ? `Billed ${annualPackage.product.priceString} yearly` : 'Billed $49.99 yearly';
+    ? monthlyBreakdown(t, annualPackage.product.priceString, annualPackage.product.price, 12)
+    : t('paywall.pricePerMonth', { price: '$4.17' });
+  const yearlyBilled = t('paywall.billedYearly', { price: annualPackage?.product.priceString ?? FALLBACK_YEARLY_PRICE });
   const threeMonthMonthly = threeMonthPackage
-    ? monthlyBreakdown(threeMonthPackage.product.priceString, threeMonthPackage.product.price, 3)
-    : '$8.33 / month';
-  const threeMonthBilled = threeMonthPackage
-    ? `Billed ${threeMonthPackage.product.priceString} every 3 months`
-    : 'Billed $24.99 every 3 months';
+    ? monthlyBreakdown(t, threeMonthPackage.product.priceString, threeMonthPackage.product.price, 3)
+    : t('paywall.pricePerMonth', { price: '$8.33' });
+  const threeMonthBilled = t('paywall.billedEveryThreeMonths', {
+    price: threeMonthPackage?.product.priceString ?? FALLBACK_THREE_MONTH_PRICE,
+  });
 
-  const annualTrial = freeTrialLength(annualPackage);
-  const selectedTrial = freeTrialLength(selectedPackage);
-  const yearlyPriceString = annualPackage?.product.priceString ?? FALLBACK_YEARLY_PRICE.replace('/year', '');
+  const annualTrial = freeTrialLength(t, annualPackage);
+  const selectedTrial = freeTrialLength(t, selectedPackage);
+  const yearlyPriceString = annualPackage?.product.priceString ?? FALLBACK_YEARLY_PRICE;
   const trialSubtitle = annualTrial
-    ? `${annualTrial} free, then ${yearlyPriceString} annually`
-    : `${yearlyPriceString} a year · Cancel anytime`;
+    ? t('paywall.subtitleWithTrial', { trial: annualTrial, price: yearlyPriceString })
+    : t('paywall.subtitleNoTrial', { price: yearlyPriceString });
 
   const ctaPriceLabel = selectedPackage
     ? selectedPackage.product.priceString
     : selectedPlan === 'annual'
-    ? FALLBACK_YEARLY_PRICE
-    : FALLBACK_THREE_MONTH_PRICE;
+    ? t('paywall.pricePerYear', { price: FALLBACK_YEARLY_PRICE })
+    : t('paywall.pricePerThreeMonths', { price: FALLBACK_THREE_MONTH_PRICE });
 
   const unlockAndContinue = useCallback(async () => {
     await setPaidStatus(true);
@@ -182,13 +193,13 @@ export default function PaywallScreen() {
 
     if (!selectedPackage) {
       Alert.alert(
-        'Plans unavailable',
-        'We could not load subscription plans. Please check your connection and try again.'
+        t('paywall.plansUnavailableTitle'),
+        t('paywall.plansUnavailableOnPurchase')
       );
       return;
     }
 
-    if (!(await requestParentalGate('Subscriptions are for grown-ups.'))) return;
+    if (!(await requestParentalGate(t('paywall.gatePurchase')))) return;
 
     setPurchasing(true);
     try {
@@ -196,7 +207,7 @@ export default function PaywallScreen() {
       if (isEntitled) {
         await unlockAndContinue();
       } else {
-        Alert.alert('Purchase incomplete', 'We could not confirm your subscription. Please try again.');
+        Alert.alert(t('paywall.purchaseIncompleteTitle'), t('paywall.purchaseIncompleteBody'));
       }
     } catch (err: any) {
       if (!err?.userCancelled) {
@@ -209,19 +220,19 @@ export default function PaywallScreen() {
 
         const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
         const message = isDev && (err?.readableErrorCode || err?.underlyingErrorMessage)
-          ? `${err?.message ?? 'Purchase failed.'}\n\n[Debug: ${[err?.readableErrorCode, err?.underlyingErrorMessage].filter(Boolean).join(' - ')}]`
-          : (err?.message ?? 'Something went wrong. You have not been charged.');
+          ? `${err?.message ?? t('paywall.purchaseFailedShort')}\n\n[Debug: ${[err?.readableErrorCode, err?.underlyingErrorMessage].filter(Boolean).join(' - ')}]`
+          : (err?.message ?? t('paywall.purchaseFailedBody'));
 
-        Alert.alert('Purchase failed', message);
+        Alert.alert(t('paywall.purchaseFailedTitle'), message);
       }
     } finally {
       setPurchasing(false);
     }
-  }, [purchasing, restoring, selectedPackage, unlockAndContinue]);
+  }, [purchasing, restoring, selectedPackage, unlockAndContinue, t]);
 
   const handleRestore = useCallback(async () => {
     if (purchasing || restoring) return;
-    if (!(await requestParentalGate('Restoring purchases is for grown-ups.'))) return;
+    if (!(await requestParentalGate(t('paywall.gateRestore')))) return;
 
     setRestoring(true);
     try {
@@ -230,8 +241,8 @@ export default function PaywallScreen() {
         await unlockAndContinue();
       } else {
         Alert.alert(
-          'No subscription found',
-          "We couldn't find an active subscription for this Apple ID / Google account."
+          t('paywall.noSubscriptionTitle'),
+          t('paywall.noSubscriptionBody')
         );
       }
     } catch (err: any) {
@@ -244,17 +255,17 @@ export default function PaywallScreen() {
 
       const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
       const message = isDev && (err?.readableErrorCode || err?.underlyingErrorMessage)
-        ? `${err?.message ?? 'Restore failed.'}\n\n[Debug: ${[err?.readableErrorCode, err?.underlyingErrorMessage].filter(Boolean).join(' - ')}]`
-        : (err?.message ?? 'Please try again later.');
+        ? `${err?.message ?? t('paywall.restoreFailedShort')}\n\n[Debug: ${[err?.readableErrorCode, err?.underlyingErrorMessage].filter(Boolean).join(' - ')}]`
+        : (err?.message ?? t('paywall.restoreFailedBody'));
 
-      Alert.alert('Restore failed', message);
+      Alert.alert(t('paywall.restoreFailedTitle'), message);
     } finally {
       setRestoring(false);
     }
-  }, [purchasing, restoring, unlockAndContinue]);
+  }, [purchasing, restoring, unlockAndContinue, t]);
 
   const openLegalLink = async (path: string) => {
-    if (!(await requestParentalGate('This opens a web page outside the app.'))) return;
+    if (!(await requestParentalGate(t('paywall.gateLegal')))) return;
     // `app=1` shows the page without the website's menu and sign-up links (ADR-016).
     Linking.openURL(`${LEGAL_BASE_URL}/${path}?app=1`).catch(() => {});
   };
@@ -300,24 +311,24 @@ export default function PaywallScreen() {
         </View>
 
         <Text style={styles.headline}>
-          Build Better Habits,
+          {t('paywall.headlineLead')}
           {' '}
-          <Text style={styles.headlineAccent}>Together</Text>
+          <Text style={styles.headlineAccent}>{t('paywall.headlineAccent')}</Text>
         </Text>
 
         <Text style={styles.trialSubtitle}>{loadingOfferings ? ' ' : trialSubtitle}</Text>
 
         <View style={styles.plansWrap}>
           <PlanCard
-            title="Yearly"
-            badge="BEST VALUE"
+            title={t('paywall.planYearly')}
+            badge={t('paywall.bestValue')}
             monthlyLabel={yearlyMonthly}
             billedLabel={yearlyBilled}
             selected={selectedPlan === 'annual'}
             onPress={() => setSelectedPlan('annual')}
           />
           <PlanCard
-            title="3 Months"
+            title={t('paywall.planThreeMonths')}
             monthlyLabel={threeMonthMonthly}
             billedLabel={threeMonthBilled}
             selected={selectedPlan === 'three_month'}
@@ -327,7 +338,7 @@ export default function PaywallScreen() {
 
         {selectedTrial ? (
           <View style={styles.notifyRow}>
-            <Text style={styles.notifyLabel}>Notify me before trial ends</Text>
+            <Text style={styles.notifyLabel}>{t('paywall.notifyBeforeTrialEnds')}</Text>
             <Switch
               value={notifyBeforeTrialEnds}
               onValueChange={handleToggleNotify}
@@ -347,40 +358,42 @@ export default function PaywallScreen() {
             <ActivityIndicator color={colors.teal} />
           ) : (
             <Text style={styles.ctaText}>
-              {selectedTrial ? `Start ${selectedTrial} free` : `Subscribe for ${ctaPriceLabel}`}
+              {selectedTrial
+                ? t('paywall.startTrial', { trial: selectedTrial })
+                : t('paywall.subscribeFor', { price: ctaPriceLabel })}
             </Text>
           )}
         </TouchableOpacity>
 
         <Text style={[styles.planBilled, { textAlign: 'center', marginBottom: vs(8) }]}>
-          One subscription works on iPhone, iPad and Android. Already subscribed on another device?
+          {t('paywall.crossPlatformHint')}
         </Text>
         <TouchableOpacity
           style={{ alignSelf: 'center', marginBottom: vs(12) }}
           accessibilityRole="button"
           disabled={purchasing || restoring}
           onPress={() => {
-            void requestParentalGate('Signing in is for grown-ups.').then((passed) => {
+            void requestParentalGate(t('paywall.gateSignIn')).then((passed) => {
               if (passed) router.replace('/profile');
             });
           }}
         >
-          <Text style={styles.footerLink}>Sign in to your parent account</Text>
+          <Text style={styles.footerLink}>{t('paywall.signInToAccount')}</Text>
         </TouchableOpacity>
         <Text style={[styles.planBilled, { textAlign: 'center', marginBottom: vs(12) }]}>
-          Restore Purchases restores paid access from this store only.
+          {t('paywall.restoreHint')}
         </Text>
         <View style={styles.footerRow}>
           <TouchableOpacity onPress={handleRestore} disabled={restoring || purchasing}>
-            <Text style={styles.footerLink}>{restoring ? 'Restoring…' : 'Restore Purchases'}</Text>
+            <Text style={styles.footerLink}>{restoring ? t('paywall.restoring') : t('paywall.restore')}</Text>
           </TouchableOpacity>
           <Text style={styles.footerDot}>•</Text>
           <TouchableOpacity onPress={() => { void openLegalLink('terms'); }}>
-            <Text style={styles.footerLink}>Terms & Conditions</Text>
+            <Text style={styles.footerLink}>{t('paywall.terms')}</Text>
           </TouchableOpacity>
           <Text style={styles.footerDot}>•</Text>
           <TouchableOpacity onPress={() => { void openLegalLink('privacy'); }}>
-            <Text style={styles.footerLink}>Privacy Policy</Text>
+            <Text style={styles.footerLink}>{t('paywall.privacy')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

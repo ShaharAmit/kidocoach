@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import { colors, contentColumn, fs, ms, s, vs } from '../theme';
 import PinPad from './PinPad';
-import { PIN_LENGTH, setParentalLock, type ParentalLockMethod } from '../services/parentalLock';
+import { parentalLockLabel, PIN_LENGTH, setParentalLock, type ParentalLockMethod } from '../services/parentalLock';
+import { useT } from '../hooks/useT';
+import type { TranslationKey } from '../i18n';
 
 interface ParentLockSetupProps {
   initialMethod?: ParentalLockMethod;
@@ -11,9 +13,9 @@ interface ParentLockSetupProps {
   onCancel?: () => void;
 }
 
-const OPTIONS: { method: ParentalLockMethod; emoji: string; title: string; body: string }[] = [
-  { method: 'pin', emoji: '🔢', title: '4-digit PIN', body: 'Quick and private. Saved on this device and backed up to your account.' },
-  { method: 'math', emoji: '✖️', title: 'Math question', body: 'A multiplication question written in words. No setup needed.' },
+const OPTIONS: { method: ParentalLockMethod; emoji: string; bodyKey: TranslationKey }[] = [
+  { method: 'pin', emoji: '🔢', bodyKey: 'parentGate.optionPinBody' },
+  { method: 'math', emoji: '✖️', bodyKey: 'parentGate.optionMathBody' },
 ];
 
 interface NewPinEntryProps {
@@ -25,7 +27,8 @@ interface NewPinEntryProps {
 }
 
 /** Choose-and-confirm entry for a new PIN. Used by the setup flow and by "Forgot PIN?" recovery. */
-export function NewPinEntry({ saving, onSubmit, backLabel = 'Back', onBack, style }: NewPinEntryProps) {
+export function NewPinEntry({ saving, onSubmit, backLabel, onBack, style }: NewPinEntryProps) {
+  const t = useT();
   const [confirming, setConfirming] = useState(false);
   const [pin, setPin] = useState('');
   const [firstPin, setFirstPin] = useState('');
@@ -45,7 +48,7 @@ export function NewPinEntry({ saving, onSubmit, backLabel = 'Back', onBack, styl
       setPin('');
       setFirstPin('');
       setConfirming(false);
-      setError('The PINs did not match. Please choose a PIN again.');
+      setError(t('parentGate.pinMismatch'));
       return;
     }
     onSubmit(value);
@@ -53,20 +56,21 @@ export function NewPinEntry({ saving, onSubmit, backLabel = 'Back', onBack, styl
 
   return (
     <View style={[styles.pinRoot, style]}>
-      <Text style={styles.title}>{confirming ? 'Enter the PIN again' : 'Choose a 4-digit PIN'}</Text>
-      <Text style={styles.subtitle}>Avoid a PIN your child might guess, like a birthday.</Text>
+      <Text style={styles.title}>{confirming ? t('parentGate.confirmPin') : t('parentGate.choosePin', { length: PIN_LENGTH })}</Text>
+      <Text style={styles.subtitle}>{t('parentGate.pinAdvice')}</Text>
       <PinPad value={pin} onChange={changePin} disabled={saving} />
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {saving ? <ActivityIndicator color={colors.primary} /> : null}
       <TouchableOpacity style={styles.backButton} onPress={onBack} disabled={saving}>
-        <Text style={styles.secondaryText}>{backLabel}</Text>
+        <Text style={styles.secondaryText}>{backLabel ?? t('common.back')}</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
 /** Lets a parent pick how the parental gate unlocks. Shown on the first visit to Settings/Profile and from Settings. */
-export default function ParentLockSetup({ initialMethod = 'math', doneLabel = 'Continue', onDone, onCancel }: ParentLockSetupProps) {
+export default function ParentLockSetup({ initialMethod = 'math', doneLabel, onDone, onCancel }: ParentLockSetupProps) {
+  const t = useT();
   const [enteringPin, setEnteringPin] = useState(false);
   const [selected, setSelected] = useState<ParentalLockMethod>(initialMethod);
   const [saving, setSaving] = useState(false);
@@ -76,12 +80,12 @@ export default function ParentLockSetup({ initialMethod = 'math', doneLabel = 'C
     try {
       const { backedUp } = await setParentalLock(method, newPin);
       if (!backedUp) {
-        Alert.alert('Saved on this device', 'We could not back up the parent lock to your account. It still works on this device.');
+        Alert.alert(t('parentGate.savedOnDeviceTitle'), t('parentGate.lockNotBackedUp'));
       }
       onDone(method);
     } catch (err) {
       console.warn('[ParentLockSetup] save failed:', err);
-      Alert.alert('Save failed', 'Could not save the parent lock. Please try again.');
+      Alert.alert(t('parentGate.saveFailedTitle'), t('parentGate.saveFailedBody'));
     } finally {
       setSaving(false);
     }
@@ -102,10 +106,8 @@ export default function ParentLockSetup({ initialMethod = 'math', doneLabel = 'C
   return (
     <View style={styles.root}>
       <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Parent lock</Text>
-        <Text style={styles.subtitle}>
-          Choose how grown-ups unlock settings, purchases, and routine changes. You can change this later in Settings.
-        </Text>
+        <Text style={styles.title}>{t('parentGate.setupTitle')}</Text>
+        <Text style={styles.subtitle}>{t('parentGate.setupSubtitle')}</Text>
         {OPTIONS.map((option) => {
           const active = selected === option.method;
           return (
@@ -119,8 +121,8 @@ export default function ParentLockSetup({ initialMethod = 'math', doneLabel = 'C
             >
               <Text style={styles.optionEmoji}>{option.emoji}</Text>
               <View style={styles.optionText}>
-                <Text style={styles.optionTitle}>{option.title}</Text>
-                <Text style={styles.optionBody}>{option.body}</Text>
+                <Text style={styles.optionTitle}>{parentalLockLabel(option.method)}</Text>
+                <Text style={styles.optionBody}>{t(option.bodyKey)}</Text>
               </View>
               <View style={[styles.radio, active && styles.radioActive]} />
             </TouchableOpacity>
@@ -130,11 +132,11 @@ export default function ParentLockSetup({ initialMethod = 'math', doneLabel = 'C
       <View style={styles.row}>
         {onCancel ? (
           <TouchableOpacity style={styles.secondary} onPress={onCancel} disabled={saving}>
-            <Text style={styles.secondaryText}>Cancel</Text>
+            <Text style={styles.secondaryText}>{t('common.cancel')}</Text>
           </TouchableOpacity>
         ) : null}
         <TouchableOpacity style={[styles.primary, saving && styles.disabled]} onPress={continueFromChoice} disabled={saving}>
-          {saving ? <ActivityIndicator color="#FFF" /> : <Text style={styles.primaryText}>{doneLabel}</Text>}
+          {saving ? <ActivityIndicator color="#FFF" /> : <Text style={styles.primaryText}>{doneLabel ?? t('common.continue')}</Text>}
         </TouchableOpacity>
       </View>
     </View>

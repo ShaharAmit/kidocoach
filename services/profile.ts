@@ -6,6 +6,7 @@ import { normalizeChildProfile } from '../utils/childProfile';
 import {
   MAX_CHILDREN, PRIMARY_CHILD_ID, childIdOf, isExtraChildId, planChildSync, sortChildren,
 } from '../utils/children';
+import { t } from '../i18n';
 
 /** Single-child profile written by builds before multi-child; migrated on first read. */
 const LEGACY_PROFILE_KEY = 'child_profile_v1';
@@ -147,7 +148,7 @@ function validProfile(profile: ChildProfile, purpose: string): ChildProfile {
  */
 export async function saveChildProfile(profile: ChildProfile, options: { activate?: boolean } = {}): Promise<void> {
   if (auth.currentUser?.uid !== profile.userId) {
-    throw new Error('The family account changed. Please reload before saving its setup.');
+    throw new Error(t('services.familyChanged'));
   }
   const normalized = validProfile(profile, 'save');
   const id = childIdOf(normalized);
@@ -155,7 +156,7 @@ export async function saveChildProfile(profile: ChildProfile, options: { activat
     const children = store?.children ?? [];
     const existing = children.find((child) => childIdOf(child) === id);
     if (!existing && children.length >= MAX_CHILDREN) {
-      throw new Error(`You can add up to ${MAX_CHILDREN} children.`);
+      throw new Error(t('services.maxChildren', { max: MAX_CHILDREN }));
     }
     const createdAt = existing ? existing.createdAt : normalized.createdAt ?? Date.now();
     const saved: ChildProfile = { ...normalized, ...(createdAt ? { createdAt } : {}) };
@@ -218,7 +219,7 @@ function toCloudProfile(profile: ChildProfile): Record<string, unknown> {
 export async function saveUserProfileDoc(profile: ChildProfile): Promise<void> {
   const normalized = validProfile(profile, 'back up');
   if (auth.currentUser?.uid !== profile.userId) {
-    throw new Error('Sign in to the family account before saving its profile.');
+    throw new Error(t('services.familySignIn'));
   }
   const id = childIdOf(normalized);
   const userRef = doc(db, 'users', profile.userId);
@@ -248,9 +249,9 @@ export async function saveUserProfileDoc(profile: ChildProfile): Promise<void> {
 
 /** Every child saved in the cloud for this account (server read; throws when unreachable). */
 export async function fetchRecoverableChildren(userId: string): Promise<ChildProfile[]> {
-  if (auth.currentUser?.uid !== userId) throw new Error('The family account has changed. Please sign in again.');
+  if (auth.currentUser?.uid !== userId) throw new Error(t('services.familyChangedSignIn'));
   const snap = await getDocFromServer(doc(db, 'users', userId));
-  if (auth.currentUser?.uid !== userId) throw new Error('The family account changed during recovery.');
+  if (auth.currentUser?.uid !== userId) throw new Error(t('services.familyChangedRecovery'));
   if (!snap.exists()) return [];
   const data = snap.data() as Record<string, unknown>;
   const children: ChildProfile[] = [];
@@ -272,7 +273,7 @@ export async function fetchRecoverableChildren(userId: string): Promise<ChildPro
 /** Replaces this device's family with the cloud copy (after signing in on a new device). */
 export async function recoverFamily(userId: string): Promise<ChildProfile[]> {
   const children = await fetchRecoverableChildren(userId);
-  if (auth.currentUser?.uid !== userId) throw new Error('The family account changed during recovery.');
+  if (auth.currentUser?.uid !== userId) throw new Error(t('services.familyChangedRecovery'));
   if (!children.length) return [];
   await updateFamily(userId, (store) => ({
     result: undefined,
