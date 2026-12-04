@@ -344,7 +344,8 @@ export default function ActivityPlayer({
             safeChildName,
             safeAvatarId,
             tone,
-            voice
+            voice,
+            { urgent: true }
           );
         } catch (err) {
           console.warn(`[ActivityPlayer] on-demand merge failed for ${currentActivityKey}:`, err);

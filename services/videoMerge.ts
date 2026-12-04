@@ -14,6 +14,7 @@
  * source files, so it is only rebuilt when Part 1, Part 2, or the TTS audio actually changes.
  */
 import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
 import { merge, mixAudio, trim, isValidFile, cleanFiles, getFrameAt } from 'react-native-video-trim';
 import { ActivityKey, ToneOption, VoiceOption } from '../types';
 import { isValidCachedVideo, localCaptionsPath } from './assetSync';
@@ -193,18 +194,60 @@ async function cleanupTempFiles(paths: string[]): Promise<void> {
  * several activities via `Promise.allSettled`. Running one native op at a time (combined with
  * `claimNativeOutput` below) removes the collision window entirely.
  */
-let nativeOpQueue: Promise<unknown> = Promise.resolve();
+type QueuedNativeOp = { run: () => Promise<void>; urgent: boolean };
+const nativeOpQueue: QueuedNativeOp[] = [];
+let nativeOpRunning = false;
 
-function serializeNativeOp<T>(fn: () => Promise<T>): Promise<T> {
-  const result = nativeOpQueue.then(fn, fn);
-  nativeOpQueue = result.then(
-    () => undefined,
-    () => undefined
-  );
-  return result;
+/**
+ * Urgent ops (the activity a child just opened) jump ahead of queued background prefetch
+ * ops. An op already running is never interrupted, so ops still execute one at a time.
+ */
+function serializeNativeOp<T>(fn: () => Promise<T>, urgent = false): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const op: QueuedNativeOp = {
+      urgent,
+      run: () => fn().then(resolve, reject),
+    };
+    if (urgent) {
+      const firstBackground = nativeOpQueue.findIndex((queued) => !queued.urgent);
+      nativeOpQueue.splice(firstBackground === -1 ? nativeOpQueue.length : firstBackground, 0, op);
+    } else {
+      nativeOpQueue.push(op);
+    }
+    void drainNativeOps();
+  });
 }
 
+async function drainNativeOps(): Promise<void> {
+  if (nativeOpRunning) return;
+  nativeOpRunning = true;
+  try {
+    let op = nativeOpQueue.shift();
+    while (op) {
+      try {
+        await op.run();
+      } catch {
+        // `run` settles the caller's promise; nothing escapes here.
+      }
+      op = nativeOpQueue.shift();
+    }
+  } finally {
+    nativeOpRunning = false;
+  }
+}
+
+/** Shared by every op of one merge build; flipped when a player starts waiting on it. */
+type MergeBuildContext = { urgent: boolean };
+
 let tempFileSeq = 0;
+
+/**
+ * The library returns `file://` URIs on iOS but bare absolute paths on Android, and
+ * expo-file-system rejects scheme-less paths ("isn't movable" / "Unsupported scheme").
+ */
+function toFileUri(path: string): string {
+  return path.startsWith('/') ? `file://${path}` : path;
+}
 
 /**
  * Moves a freshly produced native output out of the library's shared, timestamp-named cache slot
@@ -221,18 +264,22 @@ async function claimNativeOutput(outputPath: string, label: string): Promise<str
   const ext = outputPath.split('?')[0].split('.').pop() || 'mp4';
   tempFileSeq += 1;
   const unique = `${MERGE_TEMP_DIR}${Date.now()}_${tempFileSeq}_${sanitize(label, 'op')}.${ext}`;
-  await FileSystem.moveAsync({ from: outputPath, to: unique });
+  await FileSystem.moveAsync({ from: toFileUri(outputPath), to: unique });
   return unique;
 }
 
 /**
  * Evenly spaced probe offsets across a clip, inset from both edges.
  *
- * Density matters: `AVAssetImageGenerator` seeks with a ±0.1 s tolerance, so a sparse sample can
- * snap onto an intact keyframe and miss a damaged span entirely. Measured against real corrupt
- * merges, 3 samples missed the damage while 10 caught it.
+ * Density matters on iOS: `AVAssetImageGenerator` seeks with a ±0.1 s tolerance, so a sparse
+ * sample can snap onto an intact keyframe and miss a damaged span entirely. Measured against real
+ * corrupt merges, 3 samples missed the damage while 10 caught it. Android's retriever decodes the
+ * exact frame (`OPTION_CLOSEST`, so every probe decodes from the previous keyframe) at ~0.5 s per
+ * probe, and its FFmpeg merge re-encodes one continuous stream, so fewer probes suffice there.
  */
-function probeTimesMs(startMs: number, endMs: number, count = 10): number[] {
+const DECODE_PROBE_COUNT = Platform.OS === 'android' ? 4 : 10;
+
+function probeTimesMs(startMs: number, endMs: number, count = DECODE_PROBE_COUNT): number[] {
   const from = Math.max(0, startMs);
   const to = Math.max(from + 1, endMs);
   const span = to - from;
@@ -257,7 +304,7 @@ async function assertRegionDecodes(path: string, label: string, timesMs: number[
       throw new Error(`${label} could not decode a frame at ${at}ms: ${String(err)}`);
     }
     try {
-      await FileSystem.deleteAsync(frame.outputPath, { idempotent: true });
+      await FileSystem.deleteAsync(toFileUri(frame.outputPath), { idempotent: true });
     } catch {
       // Probe thumbnails are tiny and live in OS-managed cache; cleanup is best-effort.
     }
@@ -308,14 +355,18 @@ type NativeMediaResult = { outputPath: string; duration?: number };
 async function runNativeMediaOp(
   label: string,
   fn: () => Promise<NativeMediaResult>,
-  options: { attempts?: number; validate?: (claimedPath: string, duration: number) => Promise<void> } = {}
+  options: {
+    attempts?: number;
+    validate?: (claimedPath: string, duration: number) => Promise<void>;
+    context?: MergeBuildContext;
+  } = {}
 ): Promise<{ outputPath: string; duration: number }> {
-  const { attempts = 3, validate } = options;
+  const { attempts = 3, validate, context } = options;
   let lastErr: unknown;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     let claimed: string | null = null;
     try {
-      const result = await serializeNativeOp(fn);
+      const result = await serializeNativeOp(fn, context?.urgent === true);
       if (!result?.outputPath) throw new Error(`${label} returned no output path`);
       claimed = await claimNativeOutput(result.outputPath, label);
       const probedDuration = await assertPlayable(claimed, label);
@@ -338,33 +389,49 @@ async function runNativeMediaOp(
 
 // Keyed by merged output path: the background preload and an on-demand player request for the
 // same activity must share one build instead of racing to write the same file.
-const mergeInFlight = new Map<string, Promise<string | null>>();
+const mergeInFlight = new Map<string, { promise: Promise<string | null>; context: MergeBuildContext }>();
 
 /**
  * Builds (or reuses the cached) merged single-file video for one activity + child, and keeps
  * the merged caption track in sync with it. Returns `null` if source assets aren't downloaded
  * yet, or if the on-device merge fails for any reason — callers should treat that as "not ready"
  * and fall back to runtime two-part playback rather than failing the routine.
+ *
+ * `urgent` is for a player that is waiting on screen: the build's remaining native ops run
+ * before queued background prefetch work, including when the build was started by prefetch.
  */
 export function ensureMergedActivityVideo(
   activityKey: ActivityKey,
   childName: string,
   avatarId: string,
   tone?: ToneOption,
-  voice?: VoiceOption
+  voice?: VoiceOption,
+  options: { urgent?: boolean } = {}
 ): Promise<string | null> {
   const safeName = (childName || 'friend').toString().trim() || 'friend';
   const safeAvatarId = (avatarId || 'becky').toString().trim() || 'becky';
   const mergedPath = localMergedVideoPath(activityKey, safeAvatarId, safeName);
+  const urgent = options.urgent === true;
 
   const existing = mergeInFlight.get(mergedPath);
-  if (existing) return existing;
+  if (existing) {
+    if (urgent) existing.context.urgent = true;
+    return existing.promise;
+  }
 
-  const promise = buildMergedActivityVideo(activityKey, safeName, safeAvatarId, mergedPath, tone, voice)
-    .finally(() => {
-      if (mergeInFlight.get(mergedPath) === promise) mergeInFlight.delete(mergedPath);
-    });
-  mergeInFlight.set(mergedPath, promise);
+  const context: MergeBuildContext = { urgent };
+  const promise = buildMergedActivityVideo(
+    activityKey,
+    safeName,
+    safeAvatarId,
+    mergedPath,
+    context,
+    tone,
+    voice
+  ).finally(() => {
+    if (mergeInFlight.get(mergedPath)?.promise === promise) mergeInFlight.delete(mergedPath);
+  });
+  mergeInFlight.set(mergedPath, { promise, context });
   return promise;
 }
 
@@ -373,6 +440,7 @@ async function buildMergedActivityVideo(
   safeName: string,
   safeAvatarId: string,
   mergedPath: string,
+  context: MergeBuildContext,
   tone?: ToneOption,
   voice?: VoiceOption
 ): Promise<string | null> {
@@ -450,17 +518,20 @@ async function buildMergedActivityVideo(
       const sliceMs = Math.min(FREEZE_FRAME_SLICE_MS, videoDurationMs);
       const tailStart = Math.max(0, videoDurationMs - sliceMs);
 
-      const tailClip = await runNativeMediaOp(`trim ${activityKey} tail-slice`, () =>
-        trim(p1Path, {
-          startTime: tailStart,
-          endTime: videoDurationMs,
-          // Critical: the default fast path (stream-copy, `-c copy`) can only cut at keyframes,
-          // and for a slice this short there's often no complete GOP to copy — it silently
-          // produces a corrupt/truncated output ("moov atom not found") that then poisons every
-          // downstream merge. Forcing a real re-encode here is the only way to reliably get a
-          // valid, frame-accurate mp4 out of such a tiny clip.
-          enablePreciseTrimming: true,
-        })
+      const tailClip = await runNativeMediaOp(
+        `trim ${activityKey} tail-slice`,
+        () =>
+          trim(p1Path, {
+            startTime: tailStart,
+            endTime: videoDurationMs,
+            // Critical: the default fast path (stream-copy, `-c copy`) can only cut at keyframes,
+            // and for a slice this short there's often no complete GOP to copy — it silently
+            // produces a corrupt/truncated output ("moov atom not found") that then poisons every
+            // downstream merge. Forcing a real re-encode here is the only way to reliably get a
+            // valid, frame-accurate mp4 out of such a tiny clip.
+            enablePreciseTrimming: true,
+          }),
+        { context }
       );
       tempOutputs.push(tailClip.outputPath);
 
@@ -474,12 +545,16 @@ async function buildMergedActivityVideo(
 
       const filler =
         fillerInputs.length > 1
-          ? await runNativeMediaOp(`merge ${activityKey} filler`, () => merge(fillerInputs))
+          ? await runNativeMediaOp(`merge ${activityKey} filler`, () => merge(fillerInputs), {
+              context,
+            })
           : tailClip;
       if (fillerInputs.length > 1) tempOutputs.push(filler.outputPath);
 
-      const padded = await runNativeMediaOp(`merge ${activityKey} padded part1`, () =>
-        merge([p1Path, filler.outputPath])
+      const padded = await runNativeMediaOp(
+        `merge ${activityKey} padded part1`,
+        () => merge([p1Path, filler.outputPath]),
+        { context }
       );
       tempOutputs.push(padded.outputPath);
       paddedPart1Path = padded.outputPath;
@@ -487,11 +562,14 @@ async function buildMergedActivityVideo(
 
     // Dub the personalized TTS over the (possibly padded) Part 1 clip, replacing its
     // original audio entirely (Part 1 ships muted/silent in the source assets).
-    const part1WithAudio = await runNativeMediaOp(`mixAudio ${activityKey}`, () =>
-      mixAudio(paddedPart1Path, audioPath, {
-        originalAudioVolume: 0,
-        backgroundAudioVolume: 1,
-      })
+    const part1WithAudio = await runNativeMediaOp(
+      `mixAudio ${activityKey}`,
+      () =>
+        mixAudio(paddedPart1Path, audioPath, {
+          originalAudioVolume: 0,
+          backgroundAudioVolume: 1,
+        }),
+      { context }
     );
     tempOutputs.push(part1WithAudio.outputPath);
 
@@ -510,6 +588,7 @@ async function buildMergedActivityVideo(
         return result;
       },
       {
+        context,
         // Sample densely across the whole timeline. A container-valid but bitstream-corrupt merge
         // decodes Part 1 fine and dies partway through, which is precisely the failure the player
         // surfaces as "only Part 1 plays".
@@ -517,7 +596,7 @@ async function buildMergedActivityVideo(
           await assertRegionDecodes(
             claimedPath,
             `merge ${activityKey} final`,
-            probeTimesMs(0, duration)
+            probeTimesMs(0, duration, DECODE_PROBE_COUNT)
           );
         },
       }
@@ -532,8 +611,18 @@ async function buildMergedActivityVideo(
     await FileSystem.copyAsync({ from: finalMerge.outputPath, to: mergedPath });
 
     try {
-      const duration = await assertPlayable(mergedPath, `merged ${activityKey}`);
-      await assertRegionDecodes(mergedPath, `merged ${activityKey}`, probeTimesMs(0, duration));
+      // A byte copy can't damage the bitstream that was just decode-verified, so checking the
+      // container and that the size matches is enough; re-decoding frames doubled the cost.
+      await assertPlayable(mergedPath, `merged ${activityKey}`);
+      const [source, copy] = await Promise.all([
+        FileSystem.getInfoAsync(finalMerge.outputPath),
+        FileSystem.getInfoAsync(mergedPath),
+      ]);
+      const sourceSize = source.exists ? source.size : -1;
+      const copySize = copy.exists ? copy.size : -2;
+      if (sourceSize !== copySize) {
+        throw new Error(`merged ${activityKey} copy is ${copySize} bytes, expected ${sourceSize}`);
+      }
     } catch (err) {
       console.warn(`[VideoMerge] Discarding unplayable merged file for ${activityKey}:`, err);
       await FileSystem.deleteAsync(mergedPath, { idempotent: true });

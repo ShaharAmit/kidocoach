@@ -1,0 +1,60 @@
+diff --git a/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/BaseVideoTrimModule.kt b/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/BaseVideoTrimModule.kt
+index 15e003a..4ca91be 100644
+--- a/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/BaseVideoTrimModule.kt
++++ b/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/BaseVideoTrimModule.kt
+@@ -1085,6 +1085,9 @@ open class BaseVideoTrimModule internal constructor(
+     // never silently drops the audio of clips that have it.
+     val hasAudio = BooleanArray(n) { true }
+     val durationsMs = LongArray(n)
++    // Highest playback frame rate among the inputs (frame count / duration). The first clip
++    // alone can under-read (e.g. 23 for 25 fps) when its audio outlasts its video.
++    var measuredFps = 0.0
+     for (i in 0 until n) {
+       val urlStr = urls.getString(i) ?: continue
+       inputArgs.addAll(listOf("-i", urlStr))
+@@ -1095,6 +1098,10 @@ open class BaseVideoTrimModule internal constructor(
+         if (bitrate > maxBitrate) maxBitrate = bitrate
+         hasAudio[i] = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"
+         durationsMs[i] = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
++        if (android.os.Build.VERSION.SDK_INT >= 28 && durationsMs[i] > 0) {
++          val frames = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toDoubleOrNull() ?: 0.0
++          measuredFps = maxOf(measuredFps, frames * 1000.0 / durationsMs[i])
++        }
+         retriever.release()
+       } catch (_: Exception) {}
+     }
+@@ -1118,8 +1125,15 @@ open class BaseVideoTrimModule internal constructor(
+         targetW = targetH
+         targetH = swapped
+       }
+-      val fpsStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
+-      val fps = fpsStr?.toDoubleOrNull()?.let { kotlin.math.ceil(it).toInt() } ?: 30
++      // CAPTURE_FRAMERATE is the slow-motion capture rate, not the playback rate, and
++      // some devices (e.g. MIUI) report ~1 for ordinary files, which collapsed merges
++      // to 1 fps. Prefer the measured rate of the inputs.
++      val captureFps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toDoubleOrNull() ?: 0.0
++      val fps = when {
++        measuredFps >= 10 -> kotlin.math.round(measuredFps).toInt()
++        captureFps >= 10 -> kotlin.math.ceil(captureFps).toInt()
++        else -> 30
++      }
+       targetFps = fps.coerceIn(1, 30)
+       retriever.release()
+     } catch (_: Exception) {}
+diff --git a/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/utils/VideoTrimmerUtil.kt b/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/utils/VideoTrimmerUtil.kt
+index fff0055..2f561d6 100644
+--- a/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/utils/VideoTrimmerUtil.kt
++++ b/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/utils/VideoTrimmerUtil.kt
+@@ -173,7 +173,12 @@ object VideoTrimmerUtil {
+    * speed); the default stream-copy path doesn't open an encoder at all.
+    */
+   internal fun reEncodeEncoderConfigs(bitrateStr: String): List<EncoderConfig> = listOf(
++    // Some Qualcomm encoders (e.g. Snapdragon 855) reject planar yuv420p input with
++    // CodecException 0xffffffc3 but accept semi-planar NV12. Try NV12 first, then
++    // the original planar attempts, so no device loses an encoder it had before.
++    EncoderConfig(listOf("-c:v", "h264_mediacodec", "-pix_fmt", "nv12", "-b:v", bitrateStr)),
+     EncoderConfig(listOf("-c:v", "h264_mediacodec", "-b:v", bitrateStr)),
++    EncoderConfig(listOf("-c:v", "hevc_mediacodec", "-pix_fmt", "nv12", "-b:v", bitrateStr, "-tag:v", "hvc1")),
+     EncoderConfig(listOf("-c:v", "hevc_mediacodec", "-b:v", bitrateStr, "-tag:v", "hvc1")),
+     EncoderConfig(
+       args = listOf("-c:v", "mpeg4", "-q:v", "3", "-pix_fmt", "yuv420p"),
