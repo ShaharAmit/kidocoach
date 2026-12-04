@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getDownloadURL, getMetadata, ref } from 'firebase/storage';
 import { getNetworkStateAsync } from 'expo-network';
+import { Platform } from 'react-native';
 import { storage } from './firebase';
 import {
   ensurePart1AudioForActivities,
@@ -309,6 +310,8 @@ function setStage(stage: CacheProgressStage, total = status.total, ready = statu
  * Blocks until every activity of `segment` in `routines` can play from disk (videos, captions,
  * personalized greeting, card artwork) or the retry budget runs out (offline). This is the only media the
  * loading screen waits for; everything else is prefetched in the background afterwards.
+ * On Android it also waits for the segment's merged videos by default, so Home never opens
+ * before every activity on screen is ready to play.
  */
 export async function warmSegmentAssets(
   routines: Routine[],
@@ -316,6 +319,7 @@ export async function warmSegmentAssets(
   onProgress?: (stageText: string, progressPercent: number) => void,
   options: { awaitMergedVideos?: boolean } = {}
 ): Promise<boolean> {
+  const awaitMergedVideos = options.awaitMergedVideos ?? Platform.OS === 'android';
   const work = routines.flatMap((routine) =>
     routineActivityKeys([routine], segment).map((activityKey) => ({ routine, activityKey, child: childOf(routine) }))
   );
@@ -337,7 +341,9 @@ export async function warmSegmentAssets(
     return readyCount === work.length;
   };
 
-  let allReady = await report(t('services.checkingRoutine'), 55, 40);
+  // With merges to wait for, downloads fill the bar to 75% and the merges the rest.
+  const downloadEnd = awaitMergedVideos ? 75 : 95;
+  let allReady = await report(t('services.checkingRoutine'), 55, downloadEnd - 55);
   // Offline, retries can't help and each Storage call retries for up to 15 s: launch with what's on disk.
   const online = allReady || (await getNetworkStateAsync().then(
     (state) => state.isInternetReachable ?? state.isConnected ?? true,
@@ -353,21 +359,21 @@ export async function warmSegmentAssets(
         ensurePart1AudioForActivities(routineActivityKeys([routine], segment), routine.childName, routine.tone, routine.voice)
       ),
     ]);
-    allReady = await report(t('services.downloadingRoutine'), 60, 35);
+    allReady = await report(t('services.downloadingRoutine'), 60, downloadEnd - 60);
   }
 
-  if (options.awaitMergedVideos) {
-    onProgress?.(t('services.finalizingExperience'), 95);
-    for (const routine of routines) {
-      const child = childOf(routine);
-      await ensureRoutineMergedVideosReady(
-        routineActivityKeys([routine], segment),
-        child.childName,
-        child.avatarId,
-        child.tone,
-        child.voice
-      );
+  if (awaitMergedVideos) {
+    let merged = 0;
+    onProgress?.(t('services.finalizingExperience'), downloadEnd);
+    for (const { activityKey, child } of work) {
+      // One activity at a time so the bar moves per activity (merges run one native op at a time anyway).
+      await ensureMergedActivityVideo(activityKey, child.childName, child.avatarId, child.tone, child.voice)
+        .catch((err) => console.warn(`[AssetCache] Merge failed for ${activityKey}:`, err));
+      merged += 1;
+      onProgress?.(t('services.finalizingExperience'), Math.round(downloadEnd + ((99 - downloadEnd) * merged) / work.length));
     }
+    // Clears the merge scratch dir (no-op while another merge is still running).
+    await ensureRoutineMergedVideosReady([], '', DEFAULT_CATALOG_AVATAR_ID);
   }
 
   if (online) await artwork;

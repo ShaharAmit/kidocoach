@@ -75,7 +75,7 @@ Post-setup core flow:
 6. **Routing decision** (`getAccessRoute`):
    - No profile → `/onboarding/welcome` (unpaid) or `/onboarding/questionnaire` (paid)
    - Profile + unpaid → `/paywall`
-   - Paid + onboarded → `/` (home), after `refreshActivityCatalog()` (5 s budget, device copy offline) and `warmSegmentAssets()` ensure only the **current segment's** activities (Part 1/Part 2 video, captions, Part 1 greeting) are on disk. `scheduleBackgroundPrefetch()` then downloads the other segment and every other catalog activity while the family uses the app. Merged videos finish in the background on cold starts; only the post-questionnaire `generating_experience` pass waits for the current segment's merges.
+   - Paid + onboarded → `/` (home), after `refreshActivityCatalog()` (5 s budget, device copy offline) and `warmSegmentAssets()` ensure only the **current segment's** activities (Part 1/Part 2 video, captions, Part 1 greeting) are on disk. `scheduleBackgroundPrefetch()` then downloads the other segment and every other catalog activity while the family uses the app. On Android (and after the questionnaire, `generating_experience`) it also waits for the current segment's merged videos, so Home opens only when every activity on screen is ready to play; on iOS cold starts merges finish in the background.
 7. `hasDebugHomeAccess()` short-circuits the paywall during the current session (set by questionnaire save).
 
 ### Onboarding (`app/onboarding/`)

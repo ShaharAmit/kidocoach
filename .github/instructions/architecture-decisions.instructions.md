@@ -57,6 +57,7 @@ Decisions that are already made. Don't undo them without the user's agreement. A
 **Decision.** Media is never streamed during a routine. Everything plays from `documentDirectory`.
 
 - On a cold start the app waits only for the **current segment** (`warmSegmentAssets`). Everything else goes through `scheduleBackgroundPrefetch` (priority queue, concurrency 2): current segment → other segment → the rest of the catalog. When a parent picks an activity, `prioritizeActivityAssets` moves it to the front.
+- On Android, `warmSegmentAssets` also waits for the current segment's merged videos (loading screen and Home segment flips), so Home opens only when every activity on screen plays without an on-the-spot merge. iOS waits for merges only after the questionnaire.
 - Downloads go to `<path>.download`, are verified (size, format, MD5), then moved over the old file. A playable copy is never deleted before its replacement is ready.
 - The loading screen has a time budget for each network step (auth, RevenueCat 5 s, catalog 5 s, Firestore 6 s). When a step runs out, it falls back to the cached copy, so iPads without Wi-Fi still launch.
 - Unused media is pruned only after the queue drains with a **server** catalog. An offline catalog never deletes files.
