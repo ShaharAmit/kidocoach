@@ -171,9 +171,9 @@ export default function LoadingScreen() {
           }
 
           if (routines.length > 0) {
-            // Only the segment on screen blocks the app (post-questionnaire also waits for its
-            // merges, since that screen is the "generating experience" moment). Everything else
-            // downloads in the background while the family uses the app.
+            // Only the segment on screen blocks the app. Post-questionnaire (and Android, by the
+            // service default) also wait for its merged videos, so the first play is instant.
+            // Everything else downloads in the background while the family uses the app.
             await warmSegmentAssets(
               routines,
               getCurrentSegment(),
@@ -182,7 +182,7 @@ export default function LoadingScreen() {
                 setStage(stageText);
                 setProgress(pct);
               },
-              { awaitMergedVideos: isWarmStart }
+              isWarmStart ? { awaitMergedVideos: true } : undefined
             );
             scheduleBackgroundPrefetch([
               ...routines,
