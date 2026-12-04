@@ -1,5 +1,6 @@
 /**
- * On-device video merge pipeline (via `react-native-video-trim`, which bundles FFmpegKit).
+ * On-device video merge pipeline: react-native-video-trim (FFmpegKit) on iOS, the local Media3
+ * Transformer module `modules/video-compose` on Android (ADR-030).
  *
  * Produces ONE physical MP4 per (activityKey, avatarId, childName, tone, voice) combo:
  *   [Part 1 video, padded with a frozen last-frame if the personalized TTS outlasts it]
@@ -15,8 +16,8 @@
  */
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
-import { merge, mixAudio, trim, isValidFile, cleanFiles, getFrameAt } from 'react-native-video-trim';
 import { ActivityKey, ToneOption, VoiceOption } from '../types';
+import { getVideoCompose } from '../modules/video-compose';
 import { isValidCachedVideo, localCaptionsPath } from './assetSync';
 import { getReadyPart1AudioPath, ensurePart1AudioReady } from './part1Audio';
 import {
@@ -41,6 +42,22 @@ const MERGE_TEMP_DIR = `${MERGED_VIDEO_DIR}tmp/`;
 // primitive, so this is the closest approximation to a still end-frame achievable with its
 // headless trim/merge API.
 const FREEZE_FRAME_SLICE_MS = 100;
+
+/**
+ * Two merge engines (ADR-030): iOS uses react-native-video-trim (FFmpegKit on VideoToolbox);
+ * Android uses the local Media3 Transformer module (`modules/video-compose`), and doesn't link
+ * react-native-video-trim at all (react-native.config.js). The library resolves its native module
+ * at import time, so it must only ever be loaded on iOS.
+ */
+const IS_ANDROID = Platform.OS === 'android';
+type VideoTrimApi = typeof import('react-native-video-trim');
+let videoTrimApi: VideoTrimApi | null = null;
+function videoTrim(): VideoTrimApi {
+  if (IS_ANDROID) throw new Error('react-native-video-trim is not linked on Android');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  videoTrimApi ??= require('react-native-video-trim') as VideoTrimApi;
+  return videoTrimApi;
+}
 
 function sanitize(value: string, fallback: string): string {
   return (value || fallback).toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '_') || fallback;
@@ -274,8 +291,8 @@ async function claimNativeOutput(outputPath: string, label: string): Promise<str
  * Density matters on iOS: `AVAssetImageGenerator` seeks with a ±0.1 s tolerance, so a sparse
  * sample can snap onto an intact keyframe and miss a damaged span entirely. Measured against real
  * corrupt merges, 3 samples missed the damage while 10 caught it. Android's retriever decodes the
- * exact frame (`OPTION_CLOSEST`, so every probe decodes from the previous keyframe) at ~0.5 s per
- * probe, and its FFmpeg merge re-encodes one continuous stream, so fewer probes suffice there.
+ * exact frame (`OPTION_CLOSEST`) at ~0.5 s per probe, and Media3 writes one continuous hardware
+ * encode, so fewer probes suffice there.
  */
 const DECODE_PROBE_COUNT = Platform.OS === 'android' ? 4 : 10;
 
@@ -295,11 +312,19 @@ function probeTimesMs(startMs: number, endMs: number, count = DECODE_PROBE_COUNT
  * decodes, so it throws on the broken NAL units that a container-level check sails past.
  */
 async function assertRegionDecodes(path: string, label: string, timesMs: number[]): Promise<void> {
+  if (IS_ANDROID) {
+    try {
+      await getVideoCompose().verifyFrames(path, timesMs.map((time) => Math.max(0, Math.round(time))));
+    } catch (err) {
+      throw new Error(`${label} could not decode: ${String(err)}`);
+    }
+    return;
+  }
   for (const time of timesMs) {
     const at = Math.max(0, Math.round(time));
     let frame: { outputPath: string };
     try {
-      frame = await getFrameAt(path, { time: at, maxWidth: 64 });
+      frame = await videoTrim().getFrameAt(path, { time: at, maxWidth: 64 });
     } catch (err) {
       throw new Error(`${label} could not decode a frame at ${at}ms: ${String(err)}`);
     }
@@ -311,16 +336,24 @@ async function assertRegionDecodes(path: string, label: string, timesMs: number[
   }
 }
 
+/** Container duration in ms; throws when the file isn't a readable video. */
+async function readVideoDurationMs(path: string): Promise<number> {
+  if (IS_ANDROID) return (await getVideoCompose().probe(path)).durationMs;
+  const validation = await videoTrim().isValidFile(path);
+  if (!validation?.isValid) throw new Error('not a valid video');
+  return validation.duration;
+}
+
 /** Verifies a native output actually decodes, rather than merely existing on disk. */
 async function assertPlayable(path: string, label: string): Promise<number> {
   const sizeOk = await isValidCachedVideo(path);
   if (!sizeOk) throw new Error(`${label} produced a missing/undersized output`);
   try {
-    const validation = await isValidFile(path);
-    if (!validation?.isValid || !(validation.duration > 0)) {
-      throw new Error(`${label} produced an undecodable output (duration ${validation?.duration})`);
+    const duration = await readVideoDurationMs(path);
+    if (!(duration > 0)) {
+      throw new Error(`${label} produced an undecodable output (duration ${duration})`);
     }
-    return validation.duration;
+    return duration;
   } catch (err) {
     if (err instanceof Error && err.message.startsWith(label)) throw err;
     throw new Error(`${label} output validation failed: ${String(err)}`);
@@ -328,16 +361,15 @@ async function assertPlayable(path: string, label: string): Promise<number> {
 }
 
 /**
- * Reads a local clip's real duration in **seconds** (`isValidFile` reports milliseconds).
+ * Reads a local clip's real duration in **seconds** (the probes report milliseconds).
  *
  * Returns `undefined` rather than throwing so callers can degrade to their own default: a
  * failed probe should not abort an otherwise buildable merge.
  */
 async function probeDurationSeconds(path: string): Promise<number | undefined> {
   try {
-    const validation = await isValidFile(path);
-    const ms = validation?.duration;
-    return typeof ms === 'number' && ms > 0 ? ms / 1000 : undefined;
+    const ms = await readVideoDurationMs(path);
+    return ms > 0 ? ms / 1000 : undefined;
   } catch {
     return undefined;
   }
@@ -511,111 +543,24 @@ async function buildMergedActivityVideo(
       measuredPart1Duration
     );
 
-    let paddedPart1Path = p1Path;
-
-    if (timing.idleHoldDuration > 0) {
-      const videoDurationMs = Math.max(1, Math.round(timing.videoDuration * 1000));
-      const sliceMs = Math.min(FREEZE_FRAME_SLICE_MS, videoDurationMs);
-      const tailStart = Math.max(0, videoDurationMs - sliceMs);
-
-      const tailClip = await runNativeMediaOp(
-        `trim ${activityKey} tail-slice`,
-        () =>
-          trim(p1Path, {
-            startTime: tailStart,
-            endTime: videoDurationMs,
-            // Critical: the default fast path (stream-copy, `-c copy`) can only cut at keyframes,
-            // and for a slice this short there's often no complete GOP to copy — it silently
-            // produces a corrupt/truncated output ("moov atom not found") that then poisons every
-            // downstream merge. Forcing a real re-encode here is the only way to reliably get a
-            // valid, frame-accurate mp4 out of such a tiny clip.
-            enablePreciseTrimming: true,
-          }),
-        { context }
-      );
-      tempOutputs.push(tailClip.outputPath);
-
-      const neededMs = Math.round(timing.idleHoldDuration * 1000);
-      // Repeat based on what the trim *actually* produced, not the requested slice length. A
-      // 100ms request lands on whole frames (~120ms at 25fps), so counting in nominal slices
-      // overshot the hold by ~20% every time.
-      const actualSliceMs = tailClip.duration > 0 ? tailClip.duration : sliceMs;
-      const repeatCount = Math.max(1, Math.ceil(neededMs / actualSliceMs));
-      const fillerInputs = Array.from({ length: repeatCount }, () => tailClip.outputPath);
-
-      const filler =
-        fillerInputs.length > 1
-          ? await runNativeMediaOp(`merge ${activityKey} filler`, () => merge(fillerInputs), {
-              context,
-            })
-          : tailClip;
-      if (fillerInputs.length > 1) tempOutputs.push(filler.outputPath);
-
-      const padded = await runNativeMediaOp(
-        `merge ${activityKey} padded part1`,
-        () => merge([p1Path, filler.outputPath]),
-        { context }
-      );
-      tempOutputs.push(padded.outputPath);
-      paddedPart1Path = padded.outputPath;
-    }
-
-    // Dub the personalized TTS over the (possibly padded) Part 1 clip, replacing its
-    // original audio entirely (Part 1 ships muted/silent in the source assets).
-    const part1WithAudio = await runNativeMediaOp(
-      `mixAudio ${activityKey}`,
-      () =>
-        mixAudio(paddedPart1Path, audioPath, {
-          originalAudioVolume: 0,
-          backgroundAudioVolume: 1,
-        }),
-      { context }
-    );
-    tempOutputs.push(part1WithAudio.outputPath);
-
-    // Wrap the final merge + sanity check together so a retry gets a completely fresh
-    // ffmpeg invocation (not just a re-check of a possibly-corrupt cached result) if the
-    // encoder silently drops Part 2 (observed as a 0ms/undersized output on Simulator).
-    const finalMerge = await runNativeMediaOp(
-      `merge ${activityKey} final`,
-      async () => {
-        const result = await merge([part1WithAudio.outputPath, p2Path]);
-        if (result.duration <= part1WithAudio.duration + 200) {
-          throw new Error(
-            `Merged output (${result.duration}ms) is not longer than Part 1 alone (${part1WithAudio.duration}ms) — Part 2 was likely not included.`
-          );
-        }
-        return result;
-      },
-      {
-        context,
-        // Sample densely across the whole timeline. A container-valid but bitstream-corrupt merge
-        // decodes Part 1 fine and dies partway through, which is precisely the failure the player
-        // surfaces as "only Part 1 plays".
-        validate: async (claimedPath, duration) => {
-          await assertRegionDecodes(
-            claimedPath,
-            `merge ${activityKey} final`,
-            probeTimesMs(0, duration, DECODE_PROBE_COUNT)
-          );
-        },
-      }
-    );
-    tempOutputs.push(finalMerge.outputPath);
+    const built = IS_ANDROID
+      ? await composeWithMedia3(activityKey, p1Path, p2Path, audioPath, timing.idleHoldDuration, context)
+      : await mergeWithVideoTrim(activityKey, p1Path, p2Path, audioPath, timing, context, tempOutputs);
+    tempOutputs.push(built.outputPath);
 
     await ensureMergedDir();
     const existing = await FileSystem.getInfoAsync(mergedPath);
     if (existing.exists) {
       await FileSystem.deleteAsync(mergedPath, { idempotent: true });
     }
-    await FileSystem.copyAsync({ from: finalMerge.outputPath, to: mergedPath });
+    await FileSystem.copyAsync({ from: built.outputPath, to: mergedPath });
 
     try {
       // A byte copy can't damage the bitstream that was just decode-verified, so checking the
       // container and that the size matches is enough; re-decoding frames doubled the cost.
       await assertPlayable(mergedPath, `merged ${activityKey}`);
       const [source, copy] = await Promise.all([
-        FileSystem.getInfoAsync(finalMerge.outputPath),
+        FileSystem.getInfoAsync(built.outputPath),
         FileSystem.getInfoAsync(mergedPath),
       ]);
       const sourceSize = source.exists ? source.size : -1;
@@ -639,7 +584,7 @@ async function buildMergedActivityVideo(
     // built from whole-frame slices, so the encoded result rarely lands exactly on the predicted
     // value, and any drift shifts every Part 2 subtitle.
     const bakedPart1Duration =
-      part1WithAudio.duration > 0 ? part1WithAudio.duration / 1000 : timing.effectivePart1Duration;
+      built.part1DurationMs > 0 ? built.part1DurationMs / 1000 : timing.effectivePart1Duration;
     await buildAndCacheMergedCaptions(activityKey, safeName, safeAvatarId, bakedPart1Duration);
 
     return mergedPath;
@@ -649,6 +594,158 @@ async function buildMergedActivityVideo(
   } finally {
     await cleanupTempFiles(tempOutputs);
   }
+}
+
+type BuiltMerge = { outputPath: string; part1DurationMs: number };
+type Part1Timing = Awaited<ReturnType<typeof getPart1TimingInfo>>;
+
+/**
+ * iOS: tail-slice → filler → padded Part 1 → dub the greeting → join Part 2, one FFmpegKit op at a
+ * time. Intermediates are pushed to `tempOutputs` for the caller to clean up.
+ */
+async function mergeWithVideoTrim(
+  activityKey: ActivityKey,
+  p1Path: string,
+  p2Path: string,
+  audioPath: string,
+  timing: Part1Timing,
+  context: MergeBuildContext,
+  tempOutputs: string[]
+): Promise<BuiltMerge> {
+  let paddedPart1Path = p1Path;
+
+  if (timing.idleHoldDuration > 0) {
+    const videoDurationMs = Math.max(1, Math.round(timing.videoDuration * 1000));
+    const sliceMs = Math.min(FREEZE_FRAME_SLICE_MS, videoDurationMs);
+    const tailStart = Math.max(0, videoDurationMs - sliceMs);
+
+    const tailClip = await runNativeMediaOp(
+      `trim ${activityKey} tail-slice`,
+      () =>
+        videoTrim().trim(p1Path, {
+          startTime: tailStart,
+          endTime: videoDurationMs,
+          // Critical: the default fast path (stream-copy, `-c copy`) can only cut at keyframes,
+          // and for a slice this short there's often no complete GOP to copy — it silently
+          // produces a corrupt/truncated output ("moov atom not found") that then poisons every
+          // downstream merge. Forcing a real re-encode here is the only way to reliably get a
+          // valid, frame-accurate mp4 out of such a tiny clip.
+          enablePreciseTrimming: true,
+        }),
+      { context }
+    );
+    tempOutputs.push(tailClip.outputPath);
+
+    const neededMs = Math.round(timing.idleHoldDuration * 1000);
+    // Repeat based on what the trim *actually* produced, not the requested slice length. A
+    // 100ms request lands on whole frames (~120ms at 25fps), so counting in nominal slices
+    // overshot the hold by ~20% every time.
+    const actualSliceMs = tailClip.duration > 0 ? tailClip.duration : sliceMs;
+    const repeatCount = Math.max(1, Math.ceil(neededMs / actualSliceMs));
+    const fillerInputs = Array.from({ length: repeatCount }, () => tailClip.outputPath);
+
+    const filler =
+      fillerInputs.length > 1
+        ? await runNativeMediaOp(`merge ${activityKey} filler`, () => videoTrim().merge(fillerInputs), {
+            context,
+          })
+        : tailClip;
+    if (fillerInputs.length > 1) tempOutputs.push(filler.outputPath);
+
+    const padded = await runNativeMediaOp(
+      `merge ${activityKey} padded part1`,
+      () => videoTrim().merge([p1Path, filler.outputPath]),
+      { context }
+    );
+    tempOutputs.push(padded.outputPath);
+    paddedPart1Path = padded.outputPath;
+  }
+
+  // Dub the personalized TTS over the (possibly padded) Part 1 clip, replacing its
+  // original audio entirely (Part 1 ships muted/silent in the source assets).
+  const part1WithAudio = await runNativeMediaOp(
+    `mixAudio ${activityKey}`,
+    () =>
+      videoTrim().mixAudio(paddedPart1Path, audioPath, {
+        originalAudioVolume: 0,
+        backgroundAudioVolume: 1,
+      }),
+    { context }
+  );
+  tempOutputs.push(part1WithAudio.outputPath);
+
+  // Wrap the final merge + sanity check together so a retry gets a completely fresh
+  // ffmpeg invocation (not just a re-check of a possibly-corrupt cached result) if the
+  // encoder silently drops Part 2 (observed as a 0ms/undersized output on Simulator).
+  const finalMerge = await runNativeMediaOp(
+    `merge ${activityKey} final`,
+    async () => {
+      const result = await videoTrim().merge([part1WithAudio.outputPath, p2Path]);
+      if (result.duration <= part1WithAudio.duration + 200) {
+        throw new Error(
+          `Merged output (${result.duration}ms) is not longer than Part 1 alone (${part1WithAudio.duration}ms) — Part 2 was likely not included.`
+        );
+      }
+      return result;
+    },
+    {
+      context,
+      // Sample densely across the whole timeline. A container-valid but bitstream-corrupt merge
+      // decodes Part 1 fine and dies partway through, which is precisely the failure the player
+      // surfaces as "only Part 1 plays".
+      validate: async (claimedPath, duration) => {
+        await assertRegionDecodes(
+          claimedPath,
+          `merge ${activityKey} final`,
+          probeTimesMs(0, duration, DECODE_PROBE_COUNT)
+        );
+      },
+    }
+  );
+  return { outputPath: finalMerge.outputPath, part1DurationMs: part1WithAudio.duration };
+}
+
+/**
+ * Android: one Media3 Transformer export does the whole job (Part 1 muted + greeting, an optional
+ * freeze-frame hold, then Part 2) on the hardware codecs.
+ */
+async function composeWithMedia3(
+  activityKey: ActivityKey,
+  p1Path: string,
+  p2Path: string,
+  audioPath: string,
+  holdSeconds: number,
+  context: MergeBuildContext
+): Promise<BuiltMerge> {
+  let part1DurationMs = 0;
+  const label = `compose ${activityKey}`;
+  const composed = await runNativeMediaOp(
+    label,
+    async () => {
+      const result = await getVideoCompose().composeActivityVideo({
+        part1Uri: p1Path,
+        part2Uri: p2Path,
+        greetingUri: audioPath,
+        holdMs: Math.max(0, Math.round(holdSeconds * 1000)),
+      });
+      if (result.duration <= result.part1DurationMs + 200) {
+        await cleanupTempFiles([result.outputPath]);
+        throw new Error(
+          `Composed output (${result.duration}ms) is not longer than Part 1 (${result.part1DurationMs}ms)`
+        );
+      }
+      part1DurationMs = result.part1DurationMs;
+      return result;
+    },
+    {
+      // A Transformer failure is deterministic far more often than not; one retry is enough.
+      attempts: 2,
+      context,
+      validate: (claimedPath, duration) =>
+        assertRegionDecodes(claimedPath, label, probeTimesMs(0, duration, DECODE_PROBE_COUNT)),
+    }
+  );
+  return { outputPath: composed.outputPath, part1DurationMs };
 }
 
 /** Batch-builds merged videos for every unique activity in a routine. Best-effort, non-blocking
@@ -730,8 +827,8 @@ export async function clearAllMergedVideos(): Promise<void> {
     await FileSystem.deleteAsync(MERGED_VIDEO_DIR, { idempotent: true });
   }
   try {
-    await cleanFiles();
+    await videoTrim().cleanFiles();
   } catch {
-    // Best-effort — leftover scratch is harmless now that every op claims its own output.
+    // Best-effort (and a no-op on Android, which never runs the library).
   }
 }

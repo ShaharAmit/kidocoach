@@ -521,127 +521,137 @@ function HomeScreen({ familyChildren, activeChildId }: {
     <View style={[styles.container, isEvening ? styles.containerEvening : styles.containerMorning]}>
       <StatusBar barStyle={isEvening ? 'light-content' : 'dark-content'} />
 
-      {viewMode === 'activities' ? (
-        <View style={styles.activitiesContainer}>
-          {isEvening ? (
-            <>
-              <StarsBackground />
-            </>
-          ) : (
-            <>
-              <CloudsBackground />
-            </>
-          )}
+      {/* Kept mounted (hidden) while the player is open, so Back shows the list as it was: no
+          safe-area inset, card image or layout pass re-runs on screen. */}
+      <View
+        style={[styles.activitiesContainer, viewMode !== 'activities' && styles.hidden]}
+        accessibilityElementsHidden={viewMode !== 'activities'}
+        importantForAccessibility={viewMode !== 'activities' ? 'no-hide-descendants' : 'auto'}
+      >
+        {isEvening ? (
+          <>
+            <StarsBackground />
+          </>
+        ) : (
+          <>
+            <CloudsBackground />
+          </>
+        )}
 
-          <SafeAreaView style={styles.safeContent} edges={['bottom']}>
-           <View style={styles.activitiesHeader}>
-             {viewedChildName ? (
-               <Text
-                 numberOfLines={1}
-                 // Passed as a new string: React Compiler otherwise can't keep this component's memoization.
-                 accessibilityLabel={t('home.childRoutinesA11y', { name: `${viewedChildName}` })}
-                 style={[styles.childName, isEvening && styles.childNameEvening]}
-               >
-                 {viewedChildName}
-               </Text>
-             ) : null}
-             <Text style={[styles.activitiesProgress, !isEvening && styles.activitiesProgressMorning]}>
-               {t('home.progressCount', { done: completedCount, total: visibleStepIndexes.length })}
+        <SafeAreaView style={styles.safeContent} edges={['bottom']}>
+         <View style={styles.activitiesHeader}>
+           {viewedChildName ? (
+             <Text
+               numberOfLines={1}
+               // Passed as a new string: React Compiler otherwise can't keep this component's memoization.
+               accessibilityLabel={t('home.childRoutinesA11y', { name: `${viewedChildName}` })}
+               style={[styles.childName, isEvening && styles.childNameEvening]}
+             >
+               {viewedChildName}
              </Text>
-              {cacheStage === 'warming-assets' ? (
-                <View style={styles.prepBadge}>
-                  <Text style={styles.prepBadgeText}>{t('home.preparingMedia')}</Text>
-                </View>
-              ) : null}
-            </View>
-
-            <View style={styles.cardWrap}>
-              <View style={[styles.card, !isEvening && styles.cardMorning]}>
-              <ScrollView
-                contentContainerStyle={styles.activitiesList}
-                showsVerticalScrollIndicator={false}
-                onLayout={(event) => setActivityListHeight(event.nativeEvent.layout.height)}
-                onContentSizeChange={(_, height) => setActivityContentHeight(height)}
-                onScrollBeginDrag={() => setActivityListHasScrolled(true)}
-                scrollEventThrottle={16}
-              >
-                {visibleStepIndexes.map((index, listIdx) => {
-                  const step = primaryRoutine.activityStack[index] ?? [];
-                  const primaryLabel = step[0] ? getActivityMeta(step[0]).label : t('common.activityFallbackLabel');
-                  const stepId = primaryRoutine.stepIds?.[index] ?? `step_${index}`;
-                  const done = completedStepIds.has(stepId);
-                  const primaryActivityKey = step[0] ?? '';
-                  const cloudImageUri = getCloudImageUri(primaryActivityKey);
-                  const activitySubtitle = getActivityMeta(primaryActivityKey).subtitle;
-
-                  return (
-                    <TouchableOpacity
-                      key={`segment-step-${index}`}
-                      style={[styles.activityCard, done && styles.activityCardDone]}
-                      activeOpacity={0.9}
-                      onPress={() => {
-                        setCurrentStepIndex(index);
-                        setViewMode('player');
-                      }}
-                    >
-                      <View style={styles.activityImageWrap}>
-                        <Image
-                          key={`${stepId}-${activityImagesRevision}-${localImagesRevision}`}
-                          source={cloudImageUri ? { uri: cloudImageUri } : localImageSource(ACTIVITY_FALLBACK_IMAGE)}
-                          style={styles.activityImage}
-                          resizeMode="contain"
-                          onError={() => {
-                            if (!cloudImageUri) retryLocalImage(ACTIVITY_FALLBACK_IMAGE);
-                          }}
-                        />
-                      </View>
-
-                      <View style={styles.activityTextWrap}>
-                        <Text style={styles.activityTitle} numberOfLines={1}>
-                          {listIdx + 1}. {primaryLabel}
-                        </Text>
-                        <Text style={styles.activitySubtitle} numberOfLines={1}>
-                          {activitySubtitle}
-                        </Text>
-                      </View>
-
-                      <View style={[styles.checkWrap, done && styles.checkWrapDone]}>
-                        <Text style={[styles.checkText, done && styles.checkTextDone]}>
-                          {done ? '✓' : ''}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-
-                {visibleStepIndexes.length === 0 ? (
-                  <View style={styles.emptyState}>
-                    <TouchableOpacity
-                      style={[styles.emptyAddButton, !isOnline && styles.offlineDisabled]}
-                      disabled={!isOnline}
-                      accessibilityState={{ disabled: !isOnline }}
-                      onPress={() => { void requestParentalGate().then((passed) => { if (passed) router.push(`/parent/create?segment=${segment}` as never); }); }}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={styles.emptyAddIcon}>＋</Text>
-                    </TouchableOpacity>
-                    <Text style={styles.emptyTitle}>{t('home.emptyTitle')}</Text>
-                    <Text style={styles.emptySub}>
-                      {t(isOnline ? 'home.emptyHintOnline' : 'home.emptyHintOffline')}
-                    </Text>
-                  </View>
-                ) : null}
-              </ScrollView>
-              {activityContentHeight > activityListHeight + 2 && !activityListHasScrolled ? (
-                <View pointerEvents="none" style={styles.activityScrollHint}>
-                  <Text style={styles.activityScrollHintText}>↓</Text>
-                </View>
-              ) : null}
-            </View>
+           ) : null}
+           <Text style={[styles.activitiesProgress, !isEvening && styles.activitiesProgressMorning]}>
+             {t('home.progressCount', { done: completedCount, total: visibleStepIndexes.length })}
+           </Text>
+            {cacheStage === 'warming-assets' ? (
+              <View style={styles.prepBadge}>
+                <Text style={styles.prepBadgeText}>{t('home.preparingMedia')}</Text>
+              </View>
+            ) : null}
           </View>
-          </SafeAreaView>
+
+          <View style={styles.cardWrap}>
+            <View style={[styles.card, !isEvening && styles.cardMorning]}>
+            <ScrollView
+              contentContainerStyle={styles.activitiesList}
+              showsVerticalScrollIndicator={false}
+              onLayout={(event) => {
+                // Hidden (display: none) while the player is open reports 0; keep the last size.
+                const { height } = event.nativeEvent.layout;
+                if (height > 0) setActivityListHeight(height);
+              }}
+              onContentSizeChange={(_, height) => {
+                if (height > 0) setActivityContentHeight(height);
+              }}
+              onScrollBeginDrag={() => setActivityListHasScrolled(true)}
+              scrollEventThrottle={16}
+            >
+              {visibleStepIndexes.map((index, listIdx) => {
+                const step = primaryRoutine.activityStack[index] ?? [];
+                const primaryLabel = step[0] ? getActivityMeta(step[0]).label : t('common.activityFallbackLabel');
+                const stepId = primaryRoutine.stepIds?.[index] ?? `step_${index}`;
+                const done = completedStepIds.has(stepId);
+                const primaryActivityKey = step[0] ?? '';
+                const cloudImageUri = getCloudImageUri(primaryActivityKey);
+                const activitySubtitle = getActivityMeta(primaryActivityKey).subtitle;
+
+                return (
+                  <TouchableOpacity
+                    key={`segment-step-${index}`}
+                    style={[styles.activityCard, done && styles.activityCardDone]}
+                    activeOpacity={0.9}
+                    onPress={() => {
+                      setCurrentStepIndex(index);
+                      setViewMode('player');
+                    }}
+                  >
+                    <View style={styles.activityImageWrap}>
+                      <Image
+                        key={`${stepId}-${activityImagesRevision}-${localImagesRevision}`}
+                        source={cloudImageUri ? { uri: cloudImageUri } : localImageSource(ACTIVITY_FALLBACK_IMAGE)}
+                        style={styles.activityImage}
+                        resizeMode="contain"
+                        onError={() => {
+                          if (!cloudImageUri) retryLocalImage(ACTIVITY_FALLBACK_IMAGE);
+                        }}
+                      />
+                    </View>
+
+                    <View style={styles.activityTextWrap}>
+                      <Text style={styles.activityTitle} numberOfLines={1}>
+                        {listIdx + 1}. {primaryLabel}
+                      </Text>
+                      <Text style={styles.activitySubtitle} numberOfLines={1}>
+                        {activitySubtitle}
+                      </Text>
+                    </View>
+
+                    <View style={[styles.checkWrap, done && styles.checkWrapDone]}>
+                      <Text style={[styles.checkText, done && styles.checkTextDone]}>
+                        {done ? '✓' : ''}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+
+              {visibleStepIndexes.length === 0 ? (
+                <View style={styles.emptyState}>
+                  <TouchableOpacity
+                    style={[styles.emptyAddButton, !isOnline && styles.offlineDisabled]}
+                    disabled={!isOnline}
+                    accessibilityState={{ disabled: !isOnline }}
+                    onPress={() => { void requestParentalGate().then((passed) => { if (passed) router.push(`/parent/create?segment=${segment}` as never); }); }}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.emptyAddIcon}>＋</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.emptyTitle}>{t('home.emptyTitle')}</Text>
+                  <Text style={styles.emptySub}>
+                    {t(isOnline ? 'home.emptyHintOnline' : 'home.emptyHintOffline')}
+                  </Text>
+                </View>
+              ) : null}
+            </ScrollView>
+            {activityContentHeight > activityListHeight + 2 && !activityListHasScrolled ? (
+              <View pointerEvents="none" style={styles.activityScrollHint}>
+                <Text style={styles.activityScrollHintText}>↓</Text>
+              </View>
+            ) : null}
+          </View>
         </View>
-      ) : null}
+        </SafeAreaView>
+      </View>
 
       {viewMode === 'player' && assetsReady ? (
         <>
@@ -747,6 +757,9 @@ const styles = StyleSheet.create({
   },
   activitiesContainer: {
     flex: 1,
+  },
+  hidden: {
+    display: 'none',
   },
   safeContent: {
     flex: 1,

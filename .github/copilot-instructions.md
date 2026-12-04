@@ -201,6 +201,8 @@ Post-setup core flow:
 
 **`language.ts`** — Family language (ADR-028). `loadLanguage()` (root layout, before the first render), `changeLanguage()` (Settings; saves to AsyncStorage `app_language_v1`, backs up to `users/{uid}.language`, re-creates reminders, restarts the app when the layout direction changes), `adoptCloudLanguage()` (new device of a linked account).
 
+**`videoMerge.ts`** — On-device Part 1 + greeting + Part 2 merge (ADR-005, ADR-030). One native op at a time with an urgent lane (`ensureMergedActivityVideo(..., { urgent: true })` from the player). Android uses the local Media3 module `modules/video-compose` (`composeActivityVideo`, portrait encoding); iOS uses `react-native-video-trim`. Bump `MERGE_PIPELINE_VERSION` to rebuild every merged video.
+
 ### `i18n/`
 
 **`index.ts`** — `t(key, params)`, `translate(lang, key, params)`, `getLanguage()` / `setLanguage()` / `subscribeLanguage()`. Pure TypeScript, typed keys (`'<namespace>.<name>'`). Tables in `i18n/locales/{en,es,he}/<namespace>.ts`; English is the source and the other two are typed against it. Components use `useT()` / `useLanguage()` from `hooks/useT.ts`. Never hardcode user-visible text, and never call `t()` at module load.
