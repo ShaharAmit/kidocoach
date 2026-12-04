@@ -358,6 +358,8 @@ export default function RootLayout() {
               headerTitle: () => <HeaderTitle segment={segment} />,
               title: t('common.tabRoutines'),
               headerShown: homeViewMode !== 'player',
+              // Overlays the screen; Home offsets its list itself so the header never resizes it.
+              headerTransparent: true,
               tabBarStyle:
                 homeViewMode === 'player'
                   ? { display: 'none' }

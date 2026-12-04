@@ -12,8 +12,8 @@ import {
   View,
 } from 'react-native';
 import { Redirect, router } from 'expo-router';
-import { useFocusEffect, useNavigation } from 'expo-router/react-navigation';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getDefaultHeaderHeight, useFocusEffect, useNavigation } from 'expo-router/react-navigation';
+import { SafeAreaView, useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
 import ActivityPlayer from '../components/ActivityPlayer';
 import StarsBackground from '../components/StarsBackground';
 import CloudsBackground from '../components/CloudsBackground';
@@ -118,6 +118,11 @@ function HomeScreen({ familyChildren, activeChildId }: {
   const language = useLanguage();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const safeFrame = useSafeAreaFrame();
+  // The header overlays the screen (headerTransparent) and the list sits below it at this fixed
+  // offset, so hiding the header for the player and showing it again on Back doesn't resize the
+  // list on screen. Same formula the header itself uses.
+  const headerOffset = getDefaultHeaderHeight(safeFrame, false, insets.top);
   const [userId, setUserId] = useState('');
   const isOnline = useIsOnline();
 
@@ -129,6 +134,16 @@ function HomeScreen({ familyChildren, activeChildId }: {
   const [cacheStage, setCacheStage] = useState('idle');
   const [segment, setSegment] = useState<'morning' | 'evening'>(getCurrentSegment());
   const [viewMode, setViewMode] = useState<'activities' | 'player'>('activities');
+  // The header, the tab bar and the layout's moon/sun change in the same commit as the list and the
+  // player. Left to effects, they'd land a frame later and the list would visibly jump on Back.
+  const switchViewMode = (mode: 'activities' | 'player') => {
+    navigation.setOptions({
+      headerShown: mode !== 'player',
+      tabBarStyle: mode === 'player' ? { display: 'none' } : undefined,
+    });
+    setHomeViewMode(mode);
+    setViewMode(mode);
+  };
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   // `${routineId}:${segment}` whose on-demand warm-up finished on this screen.
   const [preparedSegmentKey, setPreparedSegmentKey] = useState<string | null>(null);
@@ -291,6 +306,7 @@ function HomeScreen({ familyChildren, activeChildId }: {
     const isEveningHeader = segment === 'evening';
     navigation.setOptions({
       headerShown: viewMode !== 'player',
+      headerTransparent: true,
       tabBarStyle: viewMode === 'player' ? { display: 'none' } : undefined,
       headerStyle: { backgroundColor: isEveningHeader ? colors.eveningBg : colors.morningBg },
       headerTintColor: isEveningHeader ? '#FFF' : '#1E7B7B',
@@ -441,7 +457,7 @@ function HomeScreen({ familyChildren, activeChildId }: {
     }
 
     // Replays still leave the player, but do not earn stars again.
-    setViewMode('activities');
+    switchViewMode('activities');
 
     if (newlyCompleted && stars > 0 && userId) {
       try {
@@ -524,7 +540,11 @@ function HomeScreen({ familyChildren, activeChildId }: {
       {/* Kept mounted (hidden) while the player is open, so Back shows the list as it was: no
           safe-area inset, card image or layout pass re-runs on screen. */}
       <View
-        style={[styles.activitiesContainer, viewMode !== 'activities' && styles.hidden]}
+        style={[
+          styles.activitiesContainer,
+          { marginTop: headerOffset },
+          viewMode !== 'activities' && styles.hidden,
+        ]}
         accessibilityElementsHidden={viewMode !== 'activities'}
         importantForAccessibility={viewMode !== 'activities' ? 'no-hide-descendants' : 'auto'}
       >
@@ -592,7 +612,7 @@ function HomeScreen({ familyChildren, activeChildId }: {
                     activeOpacity={0.9}
                     onPress={() => {
                       setCurrentStepIndex(index);
-                      setViewMode('player');
+                      switchViewMode('player');
                     }}
                   >
                     <View style={styles.activityImageWrap}>
@@ -674,7 +694,7 @@ function HomeScreen({ familyChildren, activeChildId }: {
 
           <TouchableOpacity
             style={[styles.backToActivitiesBtn, { top: insets.top + vs(12) }]}
-            onPress={() => setViewMode('activities')}
+            onPress={() => switchViewMode('activities')}
             activeOpacity={0.9}
           >
             <Text style={styles.backToActivitiesText}>{BACK_CHEVRON} {t('common.back')}</Text>
@@ -688,7 +708,7 @@ function HomeScreen({ familyChildren, activeChildId }: {
           <Text style={styles.loadingText}>{t('home.preparingMedia')}</Text>
           <TouchableOpacity
             style={[styles.primaryButton, { marginTop: vs(14) }]}
-            onPress={() => setViewMode('activities')}
+            onPress={() => switchViewMode('activities')}
             activeOpacity={0.9}
           >
             <Text style={styles.primaryButtonText}>{t('home.backToActivities')}</Text>
@@ -709,7 +729,7 @@ function HomeScreen({ familyChildren, activeChildId }: {
               style={styles.primaryButton}
               onPress={() => {
                 setTrophyVisible(false);
-                setViewMode('activities');
+                switchViewMode('activities');
               }}
             >
               <Text style={styles.primaryButtonText}>{t('routine.trophyDismiss')}</Text>
