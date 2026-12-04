@@ -197,9 +197,10 @@ class VideoComposeModule : Module() {
               return
             }
             if (!settled.compareAndSet(false, true)) return
+            Log.e(TAG, "export failed", exportException)
             cleanup()
             promise.reject(
-              VideoComposeException("export failed (${exportException.errorCodeName})", exportException)
+              VideoComposeException("export failed (${exportException.errorCodeName}): ${describe(exportException.cause ?: exportException)}", exportException)
             )
           }
         })
@@ -208,9 +209,10 @@ class VideoComposeModule : Module() {
       try {
         next.start(composition, output.absolutePath)
       } catch (err: Throwable) {
+        Log.e(TAG, "export could not start", err)
         if (settled.compareAndSet(false, true)) {
           cleanup()
-          promise.reject(VideoComposeException("export could not start", err))
+          promise.reject(VideoComposeException("export could not start: ${describe(err)}", err))
         }
       }
     }
@@ -302,6 +304,13 @@ class VideoComposeModule : Module() {
     } finally {
       retriever.release()
     }
+  }
+
+  /** The error plus its first frames, so the JS log alone identifies device-specific failures. */
+  private fun describe(err: Throwable): String {
+    val root = generateSequence(err) { it.cause }.last()
+    val frames = root.stackTrace.take(6).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+    return if (root === err) "$err @ $frames" else "$err; root $root @ $frames"
   }
 
   private fun toPath(uri: String): String =
