@@ -284,7 +284,12 @@ function serverHarness() {
     'firebase-admin/firestore': {
       getFirestore: () => fs.db, Timestamp: fs.Timestamp, FieldValue: { increment: (n) => ({ increment: n }) },
     },
-    'firebase-functions/params': { defineSecret: () => ({ value: () => SECRET }) },
+    './paddleConfig': loadSource('functions/src/paddleConfig.ts', {
+      'firebase-functions/params': {
+        defineSecret: (name) => ({ value: () => (name === 'PADDLE_WEBHOOK_SECRET' ? SECRET : 'other_environment_secret') }),
+        defineString: (_name, options) => ({ value: () => options.default }),
+      },
+    }),
     'firebase-functions/v2/https': {
       onCall: (_options, handler) => handler, onRequest: (_options, handler) => handler, HttpsError,
     },

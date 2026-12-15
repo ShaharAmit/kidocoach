@@ -202,12 +202,14 @@ subscriptions before deleting data. `billing_customers/{uid}` maps the UID to it
 
    ```bash
    firebase functions:secrets:set PADDLE_SANDBOX_API_KEY     # pdl_sdbx_... (the API base follows the key prefix)
+   firebase functions:secrets:set PADDLE_API_KEY             # pdl_live_... (live account)
    firebase functions:secrets:set REVENUECAT_SECRET_API_KEY  # RevenueCat v2 secret key
    ```
 
    And in `functions/.env.kids-routine-coach-app` (or answer the deploy prompt):
 
    ```bash
+   PADDLE_ENVIRONMENT=sandbox        # or live (functions/src/paddleConfig.ts)
    PADDLE_PRICE_IDS=pri_monthly123,pri_yearly456
    REVENUECAT_PROJECT_ID=proj...
    REVENUECAT_PADDLE_PUBLIC_API_KEY=<RevenueCat Paddle app public key>
@@ -217,6 +219,14 @@ subscriptions before deleting data. `billing_customers/{uid}` maps the UID to it
    sessions, and read access to Prices, Products, Discounts and Customers.
 4. **Website:** `VITE_PADDLE_CLIENT_TOKEN` in `website/.env`.
 5. Deploy: `firebase deploy --only functions,firestore:rules,firestore:indexes`, then build and deploy the website.
+
+**Going live (sandbox → live).** Sandbox and live are separate Paddle accounts and separate
+RevenueCat Paddle apps; never mix their ids. Both sets of values are kept in
+`functions/.env.kids-routine-coach-app` and `website/.env`. Once Paddle has verified the account
+and approved `kidocoach.app`: set the live default payment link (`https://kidocoach.app/profile`),
+then switch `PADDLE_ENVIRONMENT=live`, the live `PADDLE_PRICE_IDS` and
+`REVENUECAT_PADDLE_PUBLIC_API_KEY`, and the `live_` `VITE_PADDLE_CLIENT_TOKEN` together, and deploy
+the functions, then the website. The live webhook secret is `PADDLE_LIVE_WEBHOOK_SECRET`.
 
 Native access refreshes on foreground and web access on focus / Refresh status. Offline native
 launches retain the existing cached-access behavior. Web checkout requires a connection.
@@ -252,7 +262,8 @@ chargebacks reverse it proportionally. Commissions are held 30 days, then
    `transaction.completed`, `adjustment.created`, `adjustment.updated`. Store its secret:
 
    ```bash
-   firebase functions:secrets:set PADDLE_WEBHOOK_SECRET   # the destination's pdl_ntfset_... secret key
+   firebase functions:secrets:set PADDLE_WEBHOOK_SECRET        # sandbox destination's pdl_ntfset_... key
+   firebase functions:secrets:set PADDLE_LIVE_WEBHOOK_SECRET   # live destination's pdl_ntfset_... key
    ```
 
    Keep RevenueCat's own Paddle destination; it is separate. The sandbox destination uses traffic

@@ -7,8 +7,8 @@ import {
 } from './billingModel';
 import { resolveCheckoutAffiliate } from './affiliates';
 import { normalizeEmail } from './affiliateModel';
+import { paddleApiKeySecrets, paddleApiKeyValue } from './paddleConfig';
 
-const paddleApiKey = defineSecret('PADDLE_SANDBOX_API_KEY');
 const revenueCatSecretKey = defineSecret('REVENUECAT_SECRET_API_KEY');
 const revenueCatPaddleKey = defineString('REVENUECAT_PADDLE_PUBLIC_API_KEY', {
   description: 'Public API key of the Paddle web config in the SAME RevenueCat project as iOS/Android.',
@@ -24,7 +24,7 @@ const REVENUECAT_API = 'https://api.revenuecat.com/v1';
 const REVENUECAT_V2_API = 'https://api.revenuecat.com/v2';
 const PLAN_CACHE_MS = 5 * 60 * 1000;
 const LIVE_STATUSES = 'active,trialing,past_due,paused';
-const callableOptions = { cors: true, secrets: [paddleApiKey, revenueCatSecretKey], timeoutSeconds: 30 };
+const callableOptions = { cors: true, secrets: [...paddleApiKeySecrets, revenueCatSecretKey], timeoutSeconds: 30 };
 
 export interface WebPlan {
   priceId: string;
@@ -64,7 +64,7 @@ let planCache: { key: string; at: number; plans: WebPlan[] } | null = null;
 class PaddleApiError extends Error {}
 
 async function paddle<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const key = paddleApiKey.value();
+  const key = paddleApiKeyValue();
   const response = await fetch(`${paddleApiBase(key)}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Paddle-Version': '1' },
@@ -329,4 +329,4 @@ export async function deleteRevenueCatCustomer(uid: string): Promise<void> {
   }
 }
 
-export { paddleApiKey, revenueCatSecretKey };
+export { paddleApiKeySecrets, revenueCatSecretKey };

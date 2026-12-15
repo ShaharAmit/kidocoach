@@ -34,7 +34,7 @@ setGlobalOptions({ maxInstances: 10 });
 
 export { createPaddleCheckout, createPaddlePortal, getWebBilling, syncPaddlePurchases } from './billing';
 export { processAnalyticsDeletions } from './analyticsDeletion';
-import { cancelPaddleBilling, deleteRevenueCatCustomer, paddleApiKey, revenueCatSecretKey } from './billing';
+import { cancelPaddleBilling, deleteRevenueCatCustomer, paddleApiKeySecrets, revenueCatSecretKey } from './billing';
 export {
   approveAffiliateCommissions, checkAffiliateCode, claimAffiliateReferral, createAffiliateAccount,
   getAffiliateSummary, paddleWebhook, trackAffiliateClick, updateAffiliateSettings,
@@ -846,7 +846,7 @@ export const registerAppleAuthorization = onCall(
  * revokes via a fresh Apple authorization, then retries with `appleTokenRevoked: true`.
  */
 export const deleteAccount = onCall(
-  { timeoutSeconds: 120, memory: '256MiB', secrets: [appleSignInPrivateKey, paddleApiKey, revenueCatSecretKey] },
+  { timeoutSeconds: 120, memory: '256MiB', secrets: [appleSignInPrivateKey, ...paddleApiKeySecrets, revenueCatSecretKey] },
   async (request: CallableRequest<{ appleTokenRevoked?: unknown }>): Promise<{ deleted: true }> => {
     const uid = requireUid(request);
     const appleTokenRef = db.collection('apple_tokens').doc(uid);

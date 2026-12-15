@@ -8,7 +8,6 @@
 import {
   FieldValue, getFirestore, Timestamp, type DocumentData, type QueryDocumentSnapshot, type Transaction,
 } from 'firebase-admin/firestore';
-import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import {
@@ -19,8 +18,8 @@ import {
   type Attribution, type AttributionSource, type ClaimRejection, type Commission, type PartnerAccess,
   type PartnerLedgerEntry, type SelfServeCodeProblem,
 } from './affiliateModel';
+import { paddleWebhookSecrets, paddleWebhookSecretValue } from './paddleConfig';
 
-export const paddleWebhookSecret = defineSecret('PADDLE_WEBHOOK_SECRET');
 
 const SITE_URL = 'https://kidocoach.app';
 // `ntfsimevt_` = Paddle dashboard/API simulations, signed with the same destination secret.
@@ -439,13 +438,13 @@ export async function handlePaddleEvent(eventId: string, type: unknown, data: un
  * Unsigned or stale requests get 401; processing errors return 500 so Paddle retries.
  */
 export const paddleWebhook = onRequest(
-  { secrets: [paddleWebhookSecret], memory: '256MiB', timeoutSeconds: 30, maxInstances: 5 },
+  { secrets: paddleWebhookSecrets, memory: '256MiB', timeoutSeconds: 30, maxInstances: 5 },
   async (req, res) => {
     if (req.method !== 'POST') {
       res.status(405).send('Method not allowed');
       return;
     }
-    if (!verifyPaddleSignature(req.get('paddle-signature'), req.rawBody, paddleWebhookSecret.value())) {
+    if (!verifyPaddleSignature(req.get('paddle-signature'), req.rawBody, paddleWebhookSecretValue())) {
       res.status(401).send('Invalid signature');
       return;
     }

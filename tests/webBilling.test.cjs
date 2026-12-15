@@ -166,7 +166,12 @@ function backendHarness() {
     REVENUECAT_PADDLE_PUBLIC_API_KEY: 'rc_paddle_public', PADDLE_PRICE_IDS: PRICE,
     REVENUECAT_PROJECT_ID: 'proj_rc',
   };
+  const paramMocks = {
+    defineSecret: (name) => ({ value: () => params[name] }),
+    defineString: (name, options) => ({ value: () => params[name] ?? options?.default }),
+  };
   const handlers = loadSource('functions/src/billing.ts', {
+    './paddleConfig': loadSource('functions/src/paddleConfig.ts', { 'firebase-functions/params': paramMocks }),
     './billingModel': model,
     './affiliateModel': affiliateModel,
     './affiliates': { resolveCheckoutAffiliate: async (...args) => {
@@ -174,10 +179,7 @@ function backendHarness() {
       return state.affiliateCode;
     } },
     'firebase-admin/firestore': { getFirestore: () => db, FieldValue: { serverTimestamp: () => 'now' } },
-    'firebase-functions/params': {
-      defineSecret: (name) => ({ value: () => params[name] }),
-      defineString: (name) => ({ value: () => params[name] }),
-    },
+    'firebase-functions/params': paramMocks,
     'firebase-functions/v2/https': {
       onCall: (_options, handler) => handler,
       HttpsError: class extends Error { constructor(code, message) { super(message); this.code = code; } },
@@ -385,4 +387,21 @@ test('native refresh invalidates positive cached access to pick up cross-platfor
   assert.equal(invalidated, true);
   offline = true;
   assert.equal(await service.refreshEntitlementFromRevenueCat(), null);
+});
+
+test('PADDLE_ENVIRONMENT picks the sandbox or live Paddle key and webhook secret', () => {
+  const load = (environment) => loadSource('functions/src/paddleConfig.ts', {
+    'firebase-functions/params': {
+      defineSecret: (name) => ({ name, value: () => `value:${name}` }),
+      defineString: (_name, options) => ({ value: () => environment ?? options.default }),
+    },
+  });
+  const sandbox = load(undefined);
+  assert.equal(sandbox.paddleApiKeyValue(), 'value:PADDLE_SANDBOX_API_KEY');
+  assert.equal(sandbox.paddleWebhookSecretValue(), 'value:PADDLE_WEBHOOK_SECRET');
+  const live = load('live');
+  assert.equal(live.paddleApiKeyValue(), 'value:PADDLE_API_KEY');
+  assert.equal(live.paddleWebhookSecretValue(), 'value:PADDLE_LIVE_WEBHOOK_SECRET');
+  assert.deepEqual(live.paddleApiKeySecrets.map((secret) => secret.name), ['PADDLE_SANDBOX_API_KEY', 'PADDLE_API_KEY']);
+  assert.throws(() => load('production').paddleApiKeyValue(), /sandbox" or "live/);
 });

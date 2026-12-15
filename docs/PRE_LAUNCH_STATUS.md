@@ -10,15 +10,18 @@ Checked on **2026-12-12** by going through `docs/`, `README.md` and `website/REA
 - [ ] **Play Console Data safety form**: enter the answers from *Store privacy answers* in `docs/LAUNCH_RULES.md`. (App Store privacy labels were published 2026-11-27.)
 - [ ] **Lawyer review** of the privacy policy and terms.
 
-### Website payments still run in the Paddle sandbox
+### Website payments still run in the Paddle sandbox (live account ready, awaiting approval)
 
-- [ ] The website uses a `test_` client token (`VITE_PADDLE_CLIENT_TOKEN`) and the server reads `PADDLE_SANDBOX_API_KEY` (`functions/src/billing.ts`). Going live needs:
-  - a live Paddle account: catalog/prices, API key, `live_` client token, website approval, branding (`website/README.md` → Paddle steps);
-  - Paddle's website review needs the legal name (TipYourTone) in the Terms and a refund policy linked from the site navigation: added on 2026-12-15 (`/terms#refunds`, footer and menu link), **not deployed yet**. Prices are visible only after sign-in, so upload a screenshot of the plans on `/profile` with the review;
-  - the checkout and receipt seller name is the account's display name; only Paddle support can set it to `KidoCoach` (the legal name stays TipYourTone);
-  - the Paddle account email is `support@kidocoach.app` (Cloudflare Email Routing → both founders); the sandbox was switched on 2026-12-15, use the same on the live account;
-  - a RevenueCat Paddle app for the live account, with its products attached to the same entitlement;
-  - live webhook secret (`PADDLE_WEBHOOK_SECRET`) and live API key wired into the functions, then redeploy the functions and the website.
+- [ ] **Live Paddle account (TipYourTone, seller 505312) is set up; waiting for Paddle approval.** Done on 2026-12-15:
+  - catalog: product `pro_01m9x7r41sf080n8dxw5ftjxtn`, Yearly $49.99 `pri_01m9x7r48r2fe1qrhanggchb6s`, 3 Months $24.99 `pri_01m9x7r4edj6h79hcqgm6yd8qx` (no live coupon yet; sandbox `WEB10` was a test);
+  - API key in secret `PADDLE_API_KEY`, `live_` client token, webhook `paddleWebhook` (traffic `platform`, secret `PADDLE_LIVE_WEBHOOK_SECRET`);
+  - statement descriptor `KIDOCOACH`, overlay colour `#126480`, account email `support@kidocoach.app`; tax, payment methods and checkout features match the sandbox;
+  - RevenueCat Paddle app `appdaf7393133` (live) with both products on `kidocoach_pro`, `$rc_annual` and `$rc_three_month`; RevenueCat created its own live Paddle destination;
+  - Terms name the business and link a refund policy (`/terms#refunds`), deployed;
+  - functions switch accounts with `PADDLE_ENVIRONMENT` (`functions/src/paddleConfig.ts`); still `sandbox`.
+- [ ] Waiting on Paddle: account verification (ID, bank) and the `kidocoach.app` checkout domain (`pending_review`). Prices are visible only after sign-in, so upload a screenshot of the plans on `/profile` if the review asks.
+- [ ] Ask Paddle support to set the display name (checkout and receipt seller name) to `KidoCoach`; the legal name stays TipYourTone.
+- [ ] After approval: set the live default payment link `https://kidocoach.app/profile`, switch `PADDLE_ENVIRONMENT=live`, the live price ids, RevenueCat Paddle key and `live_` client token (values in `functions/.env.kids-routine-coach-app` and `website/.env`), deploy functions then website, and run a $0 live purchase with a single-use 100% discount.
 - [ ] Run the **release acceptance** tests in `website/README.md`: web ↔ native access both ways, closing the tab during checkout, cancel vs expire, refund, renewal, coupons, partner link → commission (and refund reversal), account deletion cancels Paddle, offline mobile launch.
 
 ### Release checks
