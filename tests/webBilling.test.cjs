@@ -65,8 +65,12 @@ test('RevenueCat access is shared across stores, honours grace periods and lifet
   } });
   assert.deepEqual(model.parseRevenueCatAccess(payload({ expires_date: '2026-11-30T00:00:00Z' }), now), {
     active: true, store: 'app_store', expiresAt: '2026-11-30T00:00:00Z',
-    managementUrl: 'https://apps.apple.com/account/subscriptions',
+    managementUrl: 'https://apps.apple.com/account/subscriptions', willRenew: true,
   });
+  assert.equal(model.parseRevenueCatAccess({ subscriber: {
+    entitlements: { premium: { product_identifier: 'monthly', expires_date: '2026-11-30T00:00:00Z' } },
+    subscriptions: { monthly: { store: 'app_store', unsubscribe_detected_at: '2026-10-20T00:00:00Z' } },
+  } }, now).willRenew, false);
   assert.equal(model.parseRevenueCatAccess(payload({ expires_date: '2026-10-01T00:00:00Z' }), now).active, false);
   assert.equal(model.parseRevenueCatAccess(payload({
     expires_date: '2026-10-29T00:00:00Z', grace_period_expires_date: '2026-11-05T00:00:00Z',
@@ -83,15 +87,15 @@ test('RevenueCat v2 access reads active entitlements and the store of the subscr
   const subs = { items: [
     { store: 'app_store', gives_access: false, current_period_ends_at: Date.parse('2027-01-01T00:00:00Z') },
     { store: 'paddle', gives_access: true, current_period_ends_at: Date.parse('2026-11-30T00:00:00Z'),
-      management_url: 'https://customer-portal.paddle.com/x' },
+      management_url: 'https://customer-portal.paddle.com/x', auto_renewal_status: 'will_not_renew' },
   ] };
   assert.deepEqual(model.parseRevenueCatV2Access(customer(Date.parse('2026-11-30T00:00:00Z')), subs, now), {
     active: true, store: 'paddle', expiresAt: '2026-11-30T00:00:00.000Z',
-    managementUrl: 'https://customer-portal.paddle.com/x',
+    managementUrl: 'https://customer-portal.paddle.com/x', willRenew: false,
   });
   assert.equal(model.parseRevenueCatV2Access(customer(Date.parse('2026-10-01T00:00:00Z')), subs, now).active, false);
   assert.deepEqual(model.parseRevenueCatV2Access(customer(null), null, now),
-    { active: true, store: 'unknown', expiresAt: null, managementUrl: null });
+    { active: true, store: 'unknown', expiresAt: null, managementUrl: null, willRenew: null });
   assert.deepEqual(model.parseRevenueCatV2Access(customer(), subs, now), model.NO_ACCESS);
   assert.deepEqual(model.parseRevenueCatV2Access(null, null), model.NO_ACCESS);
 });

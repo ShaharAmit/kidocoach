@@ -8,9 +8,17 @@ export interface WebAccess {
   store: BillingStore | null;
   expiresAt: string | null;
   managementUrl: string | null;
+  /** true = renews automatically, false = auto-renew is off (access ends at `expiresAt`), null = unknown. */
+  willRenew: boolean | null;
 }
 
-export const NO_ACCESS: WebAccess = { active: false, store: null, expiresAt: null, managementUrl: null };
+export const NO_ACCESS: WebAccess = { active: false, store: null, expiresAt: null, managementUrl: null, willRenew: null };
+
+function renewalFromV2(status: unknown): boolean | null {
+  if (status === 'will_renew' || status === 'will_change_product' || status === 'has_already_renewed') return true;
+  if (status === 'will_not_renew' || status === 'will_pause') return false;
+  return null;
+}
 
 /** Paddle statuses that already hold the family's single subscription (paused can be resumed). */
 const LIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'past_due', 'paused']);
@@ -84,6 +92,7 @@ export function parseRevenueCatV2Access(customer: unknown, subscriptions: unknow
     store: KNOWN_STORES.has(rawStore as BillingStore) ? rawStore as BillingStore : 'unknown',
     expiresAt: lifetime || until === null ? null : new Date(until).toISOString(),
     managementUrl: typeof source?.management_url === 'string' ? source.management_url : null,
+    willRenew: lifetime ? null : renewalFromV2(source?.auto_renewal_status),
   };
 }
 
@@ -107,13 +116,16 @@ export function parseRevenueCatAccess(body: unknown, now = Date.now()): WebAcces
     const lifetime = entitlement.expires_date === null;
     if (!lifetime && (!until || Date.parse(until) <= now)) continue;
     const product = typeof entitlement.product_identifier === 'string' ? entitlement.product_identifier : '';
-    const rawStore = subscriptions[product]?.store ?? nonSubscriptions[product]?.[0]?.store;
+    const subscription = subscriptions[product];
+    const rawStore = subscription?.store ?? nonSubscriptions[product]?.[0]?.store;
     const store = KNOWN_STORES.has(rawStore as BillingStore) ? rawStore as BillingStore : 'unknown';
     const candidate: WebAccess = {
       active: true,
       store,
       expiresAt: lifetime ? null : until,
       managementUrl: typeof subscriber.management_url === 'string' ? subscriber.management_url : null,
+      willRenew: lifetime || !subscription ? null
+        : !(subscription.unsubscribe_detected_at || subscription.billing_issues_detected_at),
     };
     if (!best.active || candidate.expiresAt === null ||
         (best.expiresAt !== null && Date.parse(candidate.expiresAt) > Date.parse(best.expiresAt))) {

@@ -11,6 +11,8 @@ export interface WebAccess {
   store: BillingStore | null;
   expiresAt: string | null;
   managementUrl: string | null;
+  /** true = renews automatically, false = auto-renew is off (access ends at `expiresAt`), null = unknown. */
+  willRenew?: boolean | null;
 }
 
 export interface WebPlan {

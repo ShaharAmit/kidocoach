@@ -39,6 +39,24 @@ function hasCheckoutPreview(): boolean {
   }
 }
 
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+/** Plain-language renewal state for the active subscription (null when unknown or lifetime). */
+function renewalLine(access: WebAccess): string | null {
+  if (!access.expiresAt) return null;
+  if (access.willRenew === true) return `Renews automatically on ${formatDate(access.expiresAt)}.`;
+  if (access.willRenew === false) return `Auto-renewal is off. Your access ends on ${formatDate(access.expiresAt)}.`;
+  return `Current period ends on ${formatDate(access.expiresAt)}.`;
+}
+
+function renewalCadence(plan: WebPlan): string {
+  if (plan.interval === 'year' && plan.intervalCount === 1) return 'every year';
+  if (plan.interval === 'month' && plan.intervalCount === 1) return 'every month';
+  return `every ${plan.intervalCount} ${plan.interval}s`;
+}
+
 function messageFor(error: unknown): string {
   const authMessage = getAuthErrorMessage(error);
   if (authMessage) return authMessage;
@@ -261,10 +279,16 @@ export default function ProfilePage() {
                       <span className="badge badge--success">Active</span>
                     </div>
                     <p>Access is shared across web, Apple, and Android with this account. Routines play in the mobile app.</p>
+                    {renewalLine(access) && <p className="renewal-status"><strong>{renewalLine(access)}</strong></p>}
                     {access.store === 'paddle' ? (<>
-                      <Button disabled={busy} onClick={() => void run(manage)}>Manage or cancel subscription</Button>
-                      <p className="checkout-fineprint">Update your card, download invoices or cancel in Paddle&apos;s secure
-                        portal. If you cancel, you keep access until the end of the period you paid for.</p>
+                      <Button disabled={busy} variant={access.willRenew === false ? 'primary' : 'secondary'}
+                        onClick={() => void run(manage)}>
+                        {access.willRenew === false ? 'Manage subscription' : 'Cancel auto-renewal'}
+                      </Button>
+                      <p className="checkout-fineprint">{access.willRenew === false
+                        ? 'Changed your mind? Resume the subscription, update your card or download invoices in Paddle\'s secure portal.'
+                        : 'Opens Paddle\'s secure portal, where you can cancel auto-renewal, update your card or download invoices. '
+                          + 'If you cancel, you are not charged again and keep access until the end of the period you paid for.'}</p>
                     </>) : <>
                       <p>This subscription was bought through {storeLabel(access.store)}; manage or cancel it there.</p>
                       {access.managementUrl && <a className="btn btn--secondary" href={access.managementUrl}
@@ -307,6 +331,8 @@ export default function ProfilePage() {
                           <Button variant="link" onClick={() => setShowCoupon(true)}>Have a coupon code?</Button>
                         )}
                       </div>
+                      <p className="renewal-status"><strong>Auto-renews {renewalCadence(selectedPlan)}. Cancel anytime
+                        on this page.</strong></p>
                       <Button size="lg" block busy={busy} disabled={loading}
                         onClick={() => void run(() => purchase(selectedPlan))}>
                         {selectedPlan.trialDays ? `Start ${selectedPlan.trialDays}-day free trial` : 'Continue to secure checkout'}
