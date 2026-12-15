@@ -107,7 +107,7 @@ Post-setup core flow:
 3. If audio is still missing, `ensureAudioForRoutine()` calls the `generateRoutineAudio` Cloud Function, then retries sync up to 4 times (1.5 s apart).
 4. The `segment` query param (`morning` | `evening`) filters which steps are shown.
 5. **Activities view**: scrollable list of step cards; tapping a card sets `viewMode = 'player'`.
-6. **Player view**: `ActivityPlayer` renders a silent looping avatar video with TTS audio overlay. On `playToEnd`, the step is marked complete.
+6. **Player view**: `ActivityPlayer` plays the merged activity video; after it ends the hourglass appears (never over the running video) and runs the activity time on the wall clock. The child's Done button unlocks once 20% of it has run (`MIN_ELAPSED_FRACTION`, not parent-configurable). A random personalized praise clip (`services/praiseAudio.ts`) plays at 50% and 100%; when the sand runs out the step completes itself (stars included) after the praise. A parent can finish early by holding Done for 2 s (the button fills; lifting or moving the finger resets it) (ADR-031).
 7. All scoped steps complete → trophy completion screen → "Go Home" → `/`.
 
 ### Notification Deep-Link (`app/_layout.tsx`)
@@ -157,7 +157,7 @@ Post-setup core flow:
 
 ### `components/`
 
-**`ActivityPlayer.tsx`** — Synchronized video + audio playback for a single `ActivityStep`. Video (`expo-video`) loops silently; TTS audio (`expo-audio`) plays from the local WAV file. Advances through multi-activity steps within one routine step. Calls `onComplete` when the video ends. Component is re-mounted per step via `key` prop in the parent.
+**`ActivityPlayer.tsx`** — Synchronized video + audio playback for a single `ActivityStep`. Video (`expo-video`) loops silently; TTS audio (`expo-audio`) plays from the local WAV file. Advances through multi-activity steps within one routine step. Owns the post-video hourglass, the 20% unlock, the 50%/100% praise clips and the parent 2 s hold-to-finish (`HoldToFinishButton`). Component is re-mounted per step via `key` prop in the parent.
 
 **`RoutineCard.tsx`** — Read-only summary card used in list views. Displays child name, formatted time, emoji strip of selected activities, and step count. Taps navigate to `routine/[id]`.
 
@@ -185,6 +185,8 @@ Post-setup core flow:
 
 **`part1Audio.ts`** — Personalized Part 1 greetings. Cache key `p1_{activity}_{name}_{tone}_{voice}[_v{part1Version}]` (the suffix is omitted for version 1, so pre-catalog clips stay valid; MUST match `buildPart1AudioKey` in `functions/src/index.ts`). `ensurePart1AudioReady()` / `ensurePart1AudioForActivities()` both call `generateRoutinePart1Audio`; `prunePart1Audio()` removes stale clips.
 
+**`praiseAudio.ts`** — Personalized praise clips ("Good job, Lia!"): `PRAISE_CLIP_COUNT` (4) per child × tone × voice × family language. `ensurePraiseAudioReady()` calls `generatePraiseAudio` and downloads to `documentDirectory/audio/`; `getReadyPraiseAudioPaths()` feeds the player; `prunePraiseAudio()` removes stale clips. Keys come from `utils/praiseKey.ts` and MUST match `functions/src/praiseModel.ts`.
+
 **`tts.ts`** — Client-side TTS orchestration. `ensureAudioForRoutine(routine)` iterates `activityStack`, checks Firestore `audio_cache/{cacheKey}` for `status === 'ready'`, and calls the `generateRoutineAudio` Cloud Function for any missing entries. `getAudioCacheForRoutine(routine)` fetches all cache entries for display/debugging.
 
 **`notifications.ts`** — `requestNotificationPermissions()` requests OS permission and sets up an Android channel. `scheduleRoutineNotification(routine)` schedules a daily repeating `CALENDAR` trigger at the first step's time; cancels any previous notification for the same routine. Notification `data` payload includes `routineId` and a `kidocoach://` deep-link URL.
@@ -199,7 +201,7 @@ Post-setup core flow:
 
 **`mobileVideoCache.ts`** — `getOrExtractMobilePoster(localVideoUri)` generates a JPEG thumbnail at 50 ms via `expo-video-thumbnails` and persists it alongside the video file (`.mp4` → `.jpg`). Fast-paths on subsequent calls by checking if the `.jpg` already exists. Used by `welcome.tsx` to show a poster frame during video engine initialization.
 
-**`language.ts`** — Family language (ADR-028). `loadLanguage()` (root layout, before the first render), `changeLanguage()` (Settings; saves to AsyncStorage `app_language_v1`, backs up to `users/{uid}.language`, re-creates reminders, restarts the app when the layout direction changes), `adoptCloudLanguage()` (new device of a linked account).
+**`language.ts`** — Family language (ADR-028). `loadLanguage()` (root layout, before the first render; without a saved choice the phone language at first launch is used and kept: Hebrew / Spanish / else English), `changeLanguage()` (Settings; saves to AsyncStorage `app_language_v1`, backs up to `users/{uid}.language`, re-creates reminders, restarts the app when the layout direction changes), `adoptCloudLanguage()` (new device of a linked account).
 
 **`videoMerge.ts`** — On-device Part 1 + greeting + Part 2 merge (ADR-005, ADR-030). One native op at a time with an urgent lane (`ensureMergedActivityVideo(..., { urgent: true })` from the player). Android uses the local Media3 module `modules/video-compose` (`composeActivityVideo`, portrait encoding); iOS uses `react-native-video-trim`. Bump `MERGE_PIPELINE_VERSION` to rebuild every merged video.
 
@@ -221,6 +223,7 @@ Post-setup core flow:
 
 - **`generateRoutineAudio`** (callable, 120 s timeout, 512 MiB): Validates the request, synthesizes WAV audio via Gemini 3.8 Flash TTS (retries up to 3×, selects voice `Aoede` for woman / `Kore` for man, passes tone as `speechMetadata.style`), normalizes the model's WAV (or raw PCM16) output to a canonical 44-byte-header WAV, uploads to `audio/{cacheKey}.wav` in Cloud Storage, makes the file public, and writes `status: ready` + the public URL to `audio_cache/{cacheKey}` in Firestore.
 - **`generateRoutinePart1Audio`** (1–20 activity keys; the only greeting callable): Part 1 greeting text/tone/version come only from `catalog/activities` (5 s in-memory cache); nothing is hardcoded. An unreadable catalog returns `unavailable` (retryable).
+- **`generatePraiseAudio`** (callable): name, tone, voice, `lang`. Phrases are server-owned (`praiseModel.ts`; bump `PRAISE_VERSION` on both sides when they change). Generates the child's 4 praise clips through the same cache, `status: "generating"` claim, daily quota, folder layout and TTL as the greetings.
 - **`onCatalogAssetFinalized` / `onCatalogAssetDeleted`** (Storage triggers): keep `catalog/activities` in sync with uploads using `catalogModel.ts` (transactional; ignore out-of-order generations, `_p2` aliases when `{key}.mp4` exists, and the delete event an overwrite emits). `functions/scripts/seed-activity-catalog.js` rebuilds refs from a bucket listing.
 - **`submitEarlyAccessLead`** (callable, CORS enabled): Normalizes and validates an email address, hashes it with SHA-256, writes to `early_access/{hash}` in a transaction that also migrates any legacy plain-email document.
 
@@ -233,7 +236,7 @@ Post-setup core flow:
 | `users/{userId}/stats` | `main` | Star totals for rewards UI (`totalStars`, timestamps) |
 | `users/{userId}/awards` | `{date}_{routineId}_{segment}[_stepIndex]` | Idempotent star-award events |
 | `users/{userId}/children/{childId}/…` | same as above | `routines`, `trophies`, `stats`, `awards` of every child after the first (ADR-026); profiles are in `users/{userId}.children.{childId}` |
-| `audio_cache` | `{name}_{activityKey}_{avatarId}_{tone}_{voice}` | TTS asset registry; `status` field gates downloads |
+| `audio_cache/{name}/{ttsVoice}` | `p1_{activity}_{name}_{tone}_{voice}[_vN][_lang]` | Greeting registry (server-only); `ttsVoice` = `aoede`/`kore` (`VOICE_CATALOG`), `status` gates reuse, `storagePath` = `audio/{name}/{ttsVoice}/{key}.wav`, TTL `expireAt` |
 | `early_access` | SHA-256 hash of email | Website lead capture; deduped by hash |
 | `billing_customers` | `{uid}` | Firebase UID → Paddle customer (server-only, ADR-018) |
 | `affiliates` | partner code (`[a-z0-9_-]`) | Partner program config; created by self-serve `createAffiliateAccount` (`/partners`) or `functions/scripts/affiliate-admin.js` (ADR-019/020) |

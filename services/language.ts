@@ -1,14 +1,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { reloadAppAsync } from 'expo';
+import { getLocales } from 'expo-localization';
 import { doc, getDocFromServer, setDoc } from 'firebase/firestore';
 import { I18nManager } from 'react-native';
 import { auth, db } from './firebase';
 import { getPrefetchRoutines } from './assetCacheService';
 import { scheduleRoutineNotification } from './notifications';
 import {
+  DEFAULT_LANGUAGE,
   getLanguage,
   isLanguage,
   isRtlLanguage,
+  languageFromLocaleTag,
   setLanguage,
   type Language,
 } from '../i18n';
@@ -20,6 +23,9 @@ import {
  */
 
 const STORAGE_KEY = 'app_language_v1';
+// The phone's language at first launch. Kept apart from STORAGE_KEY, so a linked account's
+// language (adoptCloudLanguage) can still replace it on a new device.
+const FIRST_LAUNCH_KEY = 'app_language_first_launch_v1';
 // Language a direction restart was already tried for (see alignDirectionAtLaunch).
 const DIRECTION_RESTART_KEY = 'app_direction_restart_v1';
 const CLOUD_READ_TIMEOUT_MS = 4000;
@@ -62,18 +68,45 @@ async function alignDirectionAtLaunch(language: Language): Promise<void> {
   }
 }
 
-/** Restores the saved language before the first screen renders. Safe to call repeatedly. */
+/** The phone's primary language mapped to an app language. */
+function phoneLanguage(): Language {
+  try {
+    return languageFromLocaleTag(getLocales()[0]?.languageTag);
+  } catch (err) {
+    console.warn('[Language] Could not read the phone language:', err);
+    return DEFAULT_LANGUAGE;
+  }
+}
+
+/**
+ * Restores the saved language before the first screen renders. Without one, the phone's language
+ * at first launch is used and kept, so later phone changes don't switch the app; Settings (or a
+ * linked account's language) replaces it. Safe to call repeatedly.
+ */
 export function loadLanguage(): Promise<Language> {
   if (!loaded) {
     loaded = (async () => {
+      let stored: string | null = null;
+      let firstLaunch: string | null = null;
       try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (isLanguage(stored)) {
-          hasDeviceChoice = true;
-          setLanguage(stored);
-        }
+        [stored, firstLaunch] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEY),
+          AsyncStorage.getItem(FIRST_LAUNCH_KEY),
+        ]);
       } catch (err) {
         console.warn('[Language] Failed to read the saved language:', err);
+      }
+      if (isLanguage(stored)) {
+        hasDeviceChoice = true;
+        setLanguage(stored);
+      } else if (isLanguage(firstLaunch)) {
+        setLanguage(firstLaunch);
+      } else {
+        const detected = phoneLanguage();
+        setLanguage(detected);
+        await AsyncStorage.setItem(FIRST_LAUNCH_KEY, detected).catch((err) =>
+          console.warn('[Language] Failed to save the phone language:', err)
+        );
       }
       await alignDirectionAtLaunch(getLanguage());
       return getLanguage();

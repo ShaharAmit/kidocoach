@@ -1,5 +1,10 @@
 import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
+  AppState,
+  Easing,
+  Platform,
+  Pressable,
   StyleSheet,
   View,
   Text,
@@ -11,10 +16,11 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Svg, { ClipPath, Defs, Line, Path, Rect } from 'react-native-svg';
 import { VideoView, useVideoPlayer, VideoSize } from 'expo-video';
-import { setAudioModeAsync } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActivityKey, ActivityStep, CaptionCue, DurationMode, ToneOption, VoiceOption } from '../types';
-import { defaultDurationMinutes, getActivityMeta, resolveDurationMode } from '../constants/activities';
+import { ActivityKey, ActivityStep, CaptionCue, ToneOption, VoiceOption } from '../types';
+import { defaultDurationMinutes, getActivityMeta } from '../constants/activities';
+import { getReadyPraiseAudioPaths } from '../services/praiseAudio';
 import { isValidCachedVideo, ensureActivityVideoReady } from '../services/assetSync';
 import { getOrBuildMergedCaptions, localPart2VideoPath } from '../services/twoPartVideoService';
 import { getReadyMergedVideoPath, ensureMergedActivityVideo } from '../services/videoMerge';
@@ -42,7 +48,6 @@ interface ActivityPlayerProps {
    */
   isFinalRemainingStep: boolean;
   durationMinutes?: number;
-  durationMode?: DurationMode;
   /** Routine tone/voice, so the merged video resolves to the clip the routine actually uses. */
   tone?: ToneOption;
   voice?: VoiceOption;
@@ -51,6 +56,15 @@ interface ActivityPlayerProps {
 }
 
 const DEFAULT_ASPECT_RATIO = 9 / 16;
+/** Share of the hourglass that must run before the child can finish (not parent-editable). */
+export const MIN_ELAPSED_FRACTION = 0.2;
+/** Hourglass points where a random personalized praise clip plays. */
+const PRAISE_AT_FRACTIONS = [0.5, 1] as const;
+// Long enough for the 100% praise clip (about 1.5 s) to finish.
+const AUTO_FINISH_DELAY_WITH_PRAISE_MS = 2500;
+const AUTO_FINISH_DELAY_MS = 800;
+const PARENT_HOLD_MS = 2000;
+const HOLD_MOVE_TOLERANCE = 12;
 
 /** Video box for the live window: rotating or resizing an iPad re-fits it without cropping the avatar. */
 function useVideoBox(aspectRatio: number): { width: number; height: number } {
@@ -110,7 +124,8 @@ interface VideoStageProps {
   showCaptions: boolean;
   captionCues: CaptionCue[] | null;
   videoEnded: boolean;
-  timerSecondsRemaining: number | null;
+  /** The live countdown; the hourglass appears once the video has ended and stays until the step is finished. */
+  timerSecondsRemaining: number;
   timerDurationSeconds: number;
   accentColor: string;
   onRetry: () => void;
@@ -160,6 +175,36 @@ function VideoStage({
     p.timeUpdateEventInterval = 0.05;
     p.play();
   });
+
+  const videoEndedRef = useRef(videoEnded);
+  useEffect(() => {
+    videoEndedRef.current = videoEnded;
+  }, [videoEnded]);
+
+  // The OS pauses the player and drops the video surface while the app is in the background, so
+  // coming back showed a blank stage. Remount the view and redraw: resume the clip if it was
+  // still playing, or show its last frame again if it had ended.
+  const [surfaceNonce, setSurfaceNonce] = useState(0);
+  useEffect(() => {
+    let previous = AppState.currentState;
+    const sub = AppState.addEventListener('change', (next) => {
+      const wasAway = previous !== 'active';
+      previous = next;
+      if (next !== 'active' || !wasAway) return;
+      setSurfaceNonce((n) => n + 1);
+      try {
+        if (videoEndedRef.current) {
+          player.pause();
+          player.currentTime = Math.max(0, player.duration - 0.05);
+        } else {
+          player.play();
+        }
+      } catch (err) {
+        console.warn('[ActivityPlayer] Failed to restore video after resume:', err);
+      }
+    });
+    return () => sub.remove();
+  }, [player]);
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: false }).catch((err) =>
@@ -221,8 +266,10 @@ function VideoStage({
       ]}
     >
       <VideoView
+        key={surfaceNonce}
         player={player}
         style={styles.video}
+        surfaceType={Platform.OS === 'android' ? 'textureView' : undefined}
         contentFit="cover"
         nativeControls={false}
         allowsVideoFrameAnalysis={false}
@@ -232,7 +279,7 @@ function VideoStage({
         <TouchableOpacity
           style={[
             styles.retryButton,
-            timerSecondsRemaining !== null && styles.retryButtonWithTimer,
+            styles.retryButtonWithTimer,
             { backgroundColor: accentColor },
           ]}
           onPress={onRetry}
@@ -243,7 +290,7 @@ function VideoStage({
         </TouchableOpacity>
       ) : null}
 
-      {timerSecondsRemaining !== null ? (
+      {videoEnded ? (
         <View style={styles.timerOverlay} pointerEvents="none">
           <SandHourglass remaining={timerSecondsRemaining} total={timerDurationSeconds} />
           <Text style={styles.timerText}>{formatCountdown(timerSecondsRemaining)}</Text>
@@ -259,6 +306,97 @@ function VideoStage({
   );
 }
 
+interface HoldToFinishButtonProps {
+  label: string;
+  color: string;
+  /** The child's time is up: a normal tap finishes. */
+  enabled: boolean;
+  onFinish: () => void;
+}
+
+/**
+ * Before the child may finish, a parent can still end the activity by holding the button for
+ * 2 s: it fills with the activity color, and letting go or moving the finger resets it.
+ */
+function HoldToFinishButton({ label, color, enabled, onFinish }: HoldToFinishButtonProps) {
+  const t = useT();
+  const fill = useRef(new Animated.Value(0)).current;
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdStart = useRef<{ x: number; y: number } | null>(null);
+  const finished = useRef(false);
+
+  const cancelHold = useCallback(() => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    holdStart.current = null;
+    fill.stopAnimation();
+    fill.setValue(0);
+  }, [fill]);
+
+  useEffect(() => cancelHold, [cancelHold]);
+
+  const finish = useCallback(() => {
+    if (finished.current) return;
+    finished.current = true;
+    onFinish();
+  }, [onFinish]);
+
+  return (
+    <View
+      onTouchMove={(event) => {
+        const start = holdStart.current;
+        if (!start) return;
+        const { pageX, pageY } = event.nativeEvent;
+        if (Math.hypot(pageX - start.x, pageY - start.y) > HOLD_MOVE_TOLERANCE) cancelHold();
+      }}
+    >
+      <Pressable
+        style={({ pressed }) => [
+          styles.doneButton,
+          { backgroundColor: enabled ? color : '#A3A3A3' },
+          enabled && pressed && styles.doneButtonPressed,
+        ]}
+        onPress={enabled ? finish : undefined}
+        onPressIn={(event) => {
+          if (enabled) return;
+          holdStart.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY };
+          Animated.timing(fill, {
+            toValue: 1,
+            duration: PARENT_HOLD_MS,
+            easing: Easing.linear,
+            useNativeDriver: false,
+          }).start();
+          holdTimer.current = setTimeout(() => {
+            holdTimer.current = null;
+            finish();
+          }, PARENT_HOLD_MS);
+        }}
+        onPressOut={() => {
+          if (holdTimer.current) cancelHold();
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !enabled }}
+        accessibilityHint={enabled ? undefined : t('player.parentHoldHint')}
+      >
+        {!enabled ? (
+          <View style={styles.doneButtonClip} pointerEvents="none">
+            <Animated.View
+              style={[
+                styles.doneButtonFill,
+                {
+                  backgroundColor: color,
+                  width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+                },
+              ]}
+            />
+          </View>
+        ) : null}
+        <Text style={styles.doneButtonText}>{label}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function ActivityPlayer({
   activityStep,
   childName,
@@ -268,7 +406,6 @@ export default function ActivityPlayer({
   totalSteps,
   isFinalRemainingStep,
   durationMinutes,
-  durationMode,
   tone,
   voice,
   showCaptions = true,
@@ -305,9 +442,8 @@ export default function ActivityPlayer({
   const defaultDurationSeconds = Math.round(defaultDurationMinutes(currentActivityKey) * 60);
   const hasCustomDuration = durationMinutes !== undefined && Number.isFinite(durationMinutes) && durationMinutes > 0;
   const durationSeconds = hasCustomDuration ? Math.round(durationMinutes * 60) : defaultDurationSeconds;
-  const isVariableDuration = resolveDurationMode(currentActivityKey, durationMode, durationMinutes) === 'variable';
   const canComplete = videoEnded && timerSecondsRemaining !== null &&
-    timerSecondsRemaining <= (isVariableDuration ? durationSeconds * 0.25 : 0);
+    durationSeconds - timerSecondsRemaining >= Math.ceil(durationSeconds * MIN_ELAPSED_FRACTION);
 
   // Resolve the single file this activity will play BEFORE any player exists. The merge normally
   // ran during asset preload (assetCacheService -> ensureRoutineMergedVideosReady), so the first
@@ -399,15 +535,55 @@ export default function ActivityPlayer({
       return;
     }
 
+    // Wall clock, not tick counting: JS timers stop while the screen is locked.
+    const startedAt = Date.now();
     setTimerSecondsRemaining(durationSeconds);
     const timer = setInterval(() => {
-      setTimerSecondsRemaining((remaining) =>
-        remaining === null ? null : Math.max(0, remaining - 1)
-      );
-    }, 1000);
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      setTimerSecondsRemaining(Math.max(0, durationSeconds - elapsed));
+    }, 250);
 
     return () => clearInterval(timer);
   }, [durationSeconds, videoEnded]);
+
+  // Personalized praise ("Good job, Lia!") at 50% and 100% of the hourglass, voice only.
+  const praisePlayer = useAudioPlayer(null);
+  const [praisePaths, setPraisePaths] = useState<string[]>([]);
+  const lastPraiseRef = useRef<string | null>(null);
+  const praisedAtRef = useRef(new Set<number>());
+
+  useEffect(() => {
+    let cancelled = false;
+    getReadyPraiseAudioPaths({ childName: safeChildName, tone, voice })
+      .then((paths) => {
+        if (!cancelled) setPraisePaths(paths);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [safeChildName, tone, voice]);
+
+  useEffect(() => {
+    if (timerSecondsRemaining === null) {
+      praisedAtRef.current.clear();
+      return;
+    }
+    if (praisePaths.length === 0 || durationSeconds <= 0) return;
+    const elapsedFraction = (durationSeconds - timerSecondsRemaining) / durationSeconds;
+    const due = PRAISE_AT_FRACTIONS.filter((at) => elapsedFraction >= at && !praisedAtRef.current.has(at));
+    if (due.length === 0) return;
+    due.forEach((at) => praisedAtRef.current.add(at));
+    const choices = praisePaths.length > 1 ? praisePaths.filter((path) => path !== lastPraiseRef.current) : praisePaths;
+    const uri = choices[Math.floor(Math.random() * choices.length)];
+    lastPraiseRef.current = uri;
+    try {
+      praisePlayer.replace({ uri });
+      praisePlayer.play();
+    } catch (err) {
+      console.warn('[ActivityPlayer] praise playback failed:', err);
+    }
+  }, [durationSeconds, praisePaths, praisePlayer, timerSecondsRemaining]);
 
   const handleRetryVideo = useCallback(() => {
     setVideoEnded(false);
@@ -415,9 +591,11 @@ export default function ActivityPlayer({
     setRetryNonce((n) => n + 1);
   }, []);
 
-  const handleComplete = useCallback(() => {
-    if (!canComplete) return;
-
+  // One finish per activity: the child's tap, the parent's hold and the auto-finish can race.
+  const finishedIndexRef = useRef<number | null>(null);
+  const finishActivity = useCallback(() => {
+    if (finishedIndexRef.current === activityIndex) return;
+    finishedIndexRef.current = activityIndex;
     if (activityIndex < normalizedSteps.length - 1) {
       setVideoEnded(false);
       setTimerSecondsRemaining(null);
@@ -427,10 +605,18 @@ export default function ActivityPlayer({
     onComplete();
   }, [
     activityIndex,
-    canComplete,
     normalizedSteps.length,
     onComplete,
   ]);
+
+  // When the sand runs out the step finishes by itself (and earns its stars), after a short pause
+  // so the 100% praise is heard before the player closes.
+  const timeIsUp = videoEnded && timerSecondsRemaining === 0;
+  useEffect(() => {
+    if (!timeIsUp) return;
+    const timer = setTimeout(finishActivity, praisePaths.length > 0 ? AUTO_FINISH_DELAY_WITH_PRAISE_MS : AUTO_FINISH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [timeIsUp, finishActivity, praisePaths.length]);
 
   if (!activity) return null;
 
@@ -488,7 +674,7 @@ export default function ActivityPlayer({
           showCaptions={showCaptions}
           captionCues={captionCues}
           videoEnded={videoEnded}
-          timerSecondsRemaining={timerSecondsRemaining}
+          timerSecondsRemaining={timerSecondsRemaining ?? durationSeconds}
           timerDurationSeconds={durationSeconds}
           accentColor={activity.color}
           onRetry={handleRetryVideo}
@@ -519,21 +705,19 @@ export default function ActivityPlayer({
       </Text>
 
       {/* Done / Next Mission Complete button */}
-      <TouchableOpacity
-        style={[styles.doneButton, { backgroundColor: canComplete ? activity.color : '#A3A3A3' }]}
-        onPress={handleComplete}
-        disabled={!canComplete}
-        accessibilityState={{ disabled: !canComplete }}
-        activeOpacity={0.85}
-      >
-        <Text style={styles.doneButtonText}>
-          {activityIndex < normalizedSteps.length - 1
+      <HoldToFinishButton
+        key={`${currentActivityKey}#${activityIndex}`}
+        label={
+          activityIndex < normalizedSteps.length - 1
             ? `${IS_RTL ? '⬅️' : '➡️'} ${t('player.nextActivity')}`
             : isFinalRemainingStep
               ? t('player.allDone')
-              : t('player.completeMission')}
-        </Text>
-      </TouchableOpacity>
+              : t('player.completeMission')
+        }
+        color={activity.color}
+        enabled={canComplete}
+        onFinish={finishActivity}
+      />
     </ScrollView>
   );
 }
@@ -687,6 +871,20 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: ms(8),
     shadowOffset: { width: s(0), height: vs(3) },
+  },
+  doneButtonPressed: {
+    opacity: 0.85,
+  },
+  doneButtonClip: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: ms(50),
+    overflow: 'hidden',
+  },
+  doneButtonFill: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    start: 0,
   },
   doneButtonText: {
     color: colors.white,

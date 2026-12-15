@@ -724,7 +724,6 @@ export default function CreateRoutineScreen() {
                   <ScrollView style={styles.selectedScroll} nestedScrollEnabled showsVerticalScrollIndicator={false}>
                     {activeDraft.entries.map((entry, index) => {
                       const activity = getActivityMeta(entry.key);
-                      const modeLabel = t(entry.durationMode === 'fixed' ? 'activityManager.modeFixed' : 'activityManager.modeVariable');
                       const starsLabel = t('activityManager.stars', { count: entry.stars });
                       return (
                         <View key={entry.id} style={[styles.selectedRow, isEvening && styles.selectedRowEvening]}>
@@ -739,7 +738,6 @@ export default function CreateRoutineScreen() {
                               {t('activityManager.entryDetail', {
                                 time: entry.time,
                                 duration: t('activityManager.minutesShort', { count: entry.durationMinutes }),
-                                mode: modeLabel,
                                 stars: starsLabel,
                               })}
                             </Text>
@@ -752,7 +750,6 @@ export default function CreateRoutineScreen() {
                               label: activity.label,
                               time: entry.time,
                               duration: t('activityManager.minutesLong', { count: entry.durationMinutes }),
-                              mode: modeLabel,
                               stars: starsLabel,
                             })}
                           >
@@ -824,9 +821,7 @@ export default function CreateRoutineScreen() {
                           >
                             {selectedCount > 0
                               ? t('activityManager.added')
-                              : t('activityManager.addWithMode', {
-                                mode: t(defaultDurationMode(key) === 'fixed' ? 'activityManager.modeFixed' : 'activityManager.modeVariable'),
-                              })}
+                              : t('activityManager.addActivity')}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -909,22 +904,6 @@ export default function CreateRoutineScreen() {
               >
                 <Feather name="plus" size={s(20)} color={colors.primary} />
               </TouchableOpacity>
-            </View>
-            <Text style={styles.modalFieldLabel}>{t('activityManager.finishTiming')}</Text>
-            <View style={styles.starOptions}>
-              {(['fixed', 'variable'] as const).map((mode) => (
-                <TouchableOpacity
-                  key={mode}
-                  style={[styles.starOption, timePicker.durationMode === mode && styles.starOptionSelected]}
-                  onPress={() => setTimePicker((prev) => ({ ...prev, durationMode: mode }))}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: timePicker.durationMode === mode }}
-                >
-                  <Text style={[styles.starOptionText, timePicker.durationMode === mode && styles.starOptionTextSelected]}>
-                    {mode === 'fixed' ? t('activityManager.modeFixedOption') : t('activityManager.modeVariableOption')}
-                  </Text>
-                </TouchableOpacity>
-              ))}
             </View>
             <Text style={styles.modalFieldLabel}>{t('activityManager.starsLabel')}</Text>
             <View style={styles.starOptions}>

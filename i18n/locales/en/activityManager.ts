@@ -17,19 +17,17 @@ export const activityManager = {
   morningActivities: 'Morning Activities',
   eveningActivities: 'Evening Activities',
   added: 'Added ✓',
-  addWithMode: 'Add · {mode}',
+  addActivity: 'Add',
 
   // Selected activity row
-  entryDetail: '{time} · {duration} · {mode} · {stars}',
-  editEntryA11y: 'Edit {label}, {time}, {duration}, {mode}, {stars}',
+  entryDetail: '{time} · {duration} · {stars}',
+  editEntryA11y: 'Edit {label}, {time}, {duration}, {stars}',
   minutesShort_one: '{count} min',
   minutesShort_other: '{count} min',
   minutesLong_one: '{count} minute',
   minutesLong_other: '{count} minutes',
   stars_one: '{count} star',
   stars_other: '{count} stars',
-  modeFixed: 'fixed',
-  modeVariable: 'variable',
 
   // Add / edit task dialog
   addTask: 'Add task',
@@ -41,9 +39,6 @@ export const activityManager = {
   decreaseDurationA11y: 'Decrease task duration by 15 seconds',
   increaseDurationA11y: 'Increase task duration by 15 seconds',
   minUnit: 'min',
-  finishTiming: 'Finish timing',
-  modeFixedOption: 'Fixed (0 left)',
-  modeVariableOption: 'Variable (25% left)',
   starsLabel: 'Stars',
   confirm: 'Confirm',
 

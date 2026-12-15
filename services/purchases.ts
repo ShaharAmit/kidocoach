@@ -44,6 +44,20 @@ async function configurePurchases(): Promise<void> {
     } else {
       await Purchases.setLogLevel(Purchases.LOG_LEVEL.WARN);
     }
+    // The SDK's default handler sends every ERROR to console.error (a red LogBox in dev). Requests
+    // the OS cancels when the app goes to the background, or that fail offline, are expected here:
+    // the paid flag falls back to its cached copy (ADR-006/010).
+    Purchases.setLogHandler?.((level, message) => {
+      const text = `[RevenueCat] ${message}`;
+      if (level === Purchases.LOG_LEVEL.ERROR) {
+        if (/network error|cancelled|offline|timed out/i.test(message)) console.warn(text);
+        else console.error(text);
+      } else if (level === Purchases.LOG_LEVEL.WARN) {
+        console.warn(text);
+      } else if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.log(text);
+      }
+    });
     Purchases.configure({ apiKey });
     configured = true;
   } catch (err) {

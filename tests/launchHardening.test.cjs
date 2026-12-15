@@ -48,9 +48,9 @@ function seededActivities() {
 
 /** Evaluates the server's normalizeNameToken straight from functions/src/index.ts. */
 function serverNormalizeNameToken() {
-  const source = fs.readFileSync(path.join(root, 'functions/src/index.ts'), 'utf8');
+  const source = [fs.readFileSync(path.join(root, 'functions/src/index.ts'), 'utf8'), fs.readFileSync(path.join(root, 'functions/src/audioCacheModel.ts'), 'utf8')].join('\n');
   const match = /function normalizeNameToken\(childName: string\): string \{[\s\S]*?\n\}\n/.exec(source);
-  assert.ok(match, 'normalizeNameToken not found in functions/src/index.ts');
+  assert.ok(match, 'normalizeNameToken not found in functions/src');
   return new Function(`${transpile(match[0])}; return normalizeNameToken;`)();
 }
 
@@ -124,14 +124,16 @@ test('activity reminders fire 2 minutes before every step, wrapping midnight', a
 
 /** Evaluates top-level server declarations (functions/consts) straight from functions/src/index.ts. */
 function serverDeclarations(names, injected = {}) {
-  const source = fs.readFileSync(path.join(root, 'functions/src/index.ts'), 'utf8');
+  const source = ['index.ts', 'audioCacheModel.ts']
+    .map((file) => fs.readFileSync(path.join(root, 'functions/src', file), 'utf8'))
+    .join('\n');
   const blocks = names.map((name) => {
     const match = new RegExp(
-      `^(?:async )?(?:function ${name}\\(|const ${name}\\b)[\\s\\S]*?\\n(?:\\}|\\};)\\n`,
+      `^(?:export )?(?:async )?(?:function ${name}\\(|const ${name}\\b)[\\s\\S]*?\\n(?:\\}|\\};|\\} as const;)\\n`,
       'm'
     ).exec(source);
-    assert.ok(match, `${name} not found in functions/src/index.ts`);
-    return match[0];
+    assert.ok(match, `${name} not found in functions/src`);
+    return match[0].replace(/^export /, '');
   });
   const injectedNames = Object.keys(injected);
   return new Function(
@@ -232,7 +234,7 @@ test('TTS sends tone as speechMetadata, never inside the spoken transcript', asy
     },
   };
   const { synthesizeWithGeminiTts } = serverDeclarations(
-    ['buildToneStyle', 'mapVoiceToGemini', 'extractAudioBuffer', 'synthesizeWithGeminiTts'],
+    ['buildToneStyle', 'VOICE_CATALOG', 'ttsVoiceName', 'mapVoiceToGemini', 'extractAudioBuffer', 'synthesizeWithGeminiTts'],
     { geminiClient, geminiModel: 'gemini-3.8-flash-tts' }
   );
 

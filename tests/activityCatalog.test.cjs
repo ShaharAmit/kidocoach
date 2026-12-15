@@ -48,11 +48,11 @@ function seedDefinitions(load) {
   return parseActivityCatalog({ activities }, { appVersion: '1.0.0' }).definitions;
 }
 
-const serverSource = fs.readFileSync(path.join(root, 'functions/src/index.ts'), 'utf8');
+const serverSource = [fs.readFileSync(path.join(root, 'functions/src/index.ts'), 'utf8'), fs.readFileSync(path.join(root, 'functions/src/audioCacheModel.ts'), 'utf8')].join('\n');
 
 function extract(regex, label) {
   const match = regex.exec(serverSource);
-  assert.ok(match, `${label} not found in functions/src/index.ts`);
+  assert.ok(match, `${label} not found in functions/src`);
   return match[0];
 }
 

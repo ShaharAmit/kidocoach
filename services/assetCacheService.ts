@@ -11,6 +11,7 @@ import {
   localPart1AudioPath,
   prunePart1Audio,
 } from './part1Audio';
+import { ensurePraiseAudioReady, localPraiseAudioPaths, prunePraiseAudio } from './praiseAudio';
 import { ActivityKey, Routine } from '../types';
 import {
   clearAllRoutineAssets,
@@ -43,7 +44,7 @@ import {
 import { createPrefetchQueue } from './prefetchQueue';
 import { getCurrentSegment, isMorningTime, type DaySegment } from '../utils/timeOfDay';
 import { DEFAULT_CATALOG_AVATAR_ID } from '../utils/activityCatalogModel';
-import { subscribeLanguage, t } from '../i18n';
+import { getLanguage, subscribeLanguage, t } from '../i18n';
 
 const WELCOME_VIDEO_STORAGE_PATH = 'avatars/default/welcome.mp4';
 
@@ -407,6 +408,15 @@ function enqueueActivity(activityKey: ActivityKey, child: Child, priority: numbe
   });
 }
 
+function enqueuePraise(child: Child) {
+  if (!child.childName.trim()) return;
+  queue.enqueue({
+    id: `praise:${child.childName.trim().toLowerCase()}:${child.tone ?? ''}:${child.voice ?? ''}:${getLanguage()}`,
+    priority: PRIORITY.CURRENT_SEGMENT,
+    run: () => ensurePraiseAudioReady(child),
+  });
+}
+
 /**
  * (Re)schedules background work for the given routines: current segment first, then the other
  * segment, then every remaining catalog activity. Cheap to call repeatedly — up-to-date assets
@@ -422,6 +432,7 @@ export function scheduleBackgroundPrefetch(routines: Routine[]): void {
 
   for (const routine of routines) {
     const child = childOf(routine);
+    enqueuePraise(child);
     for (const key of routineActivityKeys([routine], segment)) {
       inRoutine.add(key);
       enqueueActivity(key, child, PRIORITY.CURRENT_SEGMENT, true);
@@ -504,24 +515,28 @@ async function pruneUnusedAssets(routines: Routine[]): Promise<void> {
   const voiceKeys = Array.from(new Set([...getPrefetchableActivityKeys(), ...routineKeys]));
 
   const audioPaths: string[] = [];
+  const praisePaths: string[] = [];
   const mergedPaths: string[] = [];
   for (const routine of routines) {
     const child = childOf(routine);
+    praisePaths.push(...localPraiseAudioPaths(child));
     for (const key of voiceKeys) audioPaths.push(localPart1AudioPath(key, child.childName, child.tone, child.voice));
     for (const key of routineActivityKeys([routine])) {
       mergedPaths.push(localMergedVideoPath(key, child.avatarId, (child.childName || 'friend').trim() || 'friend'));
     }
   }
 
-  const [media, audio, merged] = await Promise.all([
+  // Without a child name every wanted path would be the "child" placeholder; skip rather than
+  // wipe real greetings.
+  const namesKnown = routines.every((routine) => routine.childName.trim());
+  const [media, audio, praise, merged] = await Promise.all([
     pruneLocalAssets({ activityKeys: keepKeys, avatarIds }),
-    // Without a child name every wanted path would be the "child" placeholder; skip rather than
-    // wipe real greetings.
-    routines.every((routine) => routine.childName.trim()) ? prunePart1Audio(audioPaths) : Promise.resolve(0),
+    namesKnown ? prunePart1Audio(audioPaths) : Promise.resolve(0),
+    namesKnown ? prunePraiseAudio(praisePaths) : Promise.resolve(0),
     pruneMergedVideos(mergedPaths),
   ]);
-  if (media + audio + merged > 0) {
-    console.log(`[AssetCache] Pruned ${media} media, ${audio} greetings, ${merged} merged videos.`);
+  if (media + audio + praise + merged > 0) {
+    console.log(`[AssetCache] Pruned ${media} media, ${audio} greetings, ${praise} praise clips, ${merged} merged videos.`);
   }
 }
 

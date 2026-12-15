@@ -10,6 +10,8 @@ A short checklist of rules to remember before and after launch. The details live
 
 ## Before launch (blocking)
 
+Current status of every open launch item (dated): `docs/PRE_LAUNCH_STATUS.md`.
+
 - [x] Add the owner's full name to the privacy policy (`website/src/pages/Privacy.tsx`, intro and Contact) (2026-11-27).
 - [x] Add a postal address to the footer of marketing emails: footer text in `docs/WEB_ANALYTICS.md` §6 step 4; paste it into the email provider's template when one is chosen.
 - [x] Accept Google Cloud's data processing terms (Cloud console → IAM & Admin → Settings / Privacy & Security) (2026-11-27).

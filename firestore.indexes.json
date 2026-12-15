@@ -33,6 +33,18 @@
       "indexes": []
     },
     {
+      "collectionGroup": "aoede",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "kore",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "rate_limits",
       "fieldPath": "expireAt",
       "ttl": true,

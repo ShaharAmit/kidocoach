@@ -51,7 +51,7 @@ Upload the files below to Firebase Storage. The app picks the activity up the ne
 | `timeOfDay` | `morning` · `evening` · `general` (both, default) |
 | `timerSeconds` | Step length, 10–10800 |
 | `scheduleMinutes` | Own slot (1–240 min) on generated schedules, e.g. dinner `60`. Unset = shares the 30-min window |
-| `durationMode` | `fixed` (wait the full timer) · `variable` (can finish early) |
+| `durationMode` | Legacy (read only by older builds). Current builds let the child finish after 20% of the timer for every activity (ADR-031). |
 | `stars` | `0` · `1` · `2` |
 | `order` | Position in the picker (existing activities use 0–16) |
 | `tags` | Category keys (`[a-z0-9_]`, max 12) matched against questionnaire answers — see below |

@@ -8,4 +8,5 @@ export const player = {
   nextActivity: 'Next Activity',
   allDone: '🎉 All Done!',
   completeMission: 'Complete Mission!',
+  parentHoldHint: 'Parents: press and hold for 2 seconds to finish now',
 };

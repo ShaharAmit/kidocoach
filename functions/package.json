@@ -7,6 +7,7 @@
     "seed:activity-catalog": "npm run build && node scripts/seed-activity-catalog.js",
     "affiliates": "npm run build --silent && node scripts/affiliate-admin.js",
     "early-access": "npm run build --silent && node scripts/early-access-admin.js",
+    "migrate:audio-cache": "npm run build --silent && node scripts/migrate-audio-cache.js",
     "serve": "npm run build && firebase emulators:start --only functions",
     "shell": "npm run build && firebase functions:shell",
     "start": "npm run shell",

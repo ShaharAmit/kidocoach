@@ -61,7 +61,8 @@ service cloud.firestore {
 
     // Audio cache registry — keys embed children's names, so clients never read or list it.
     // The app resolves clips only through the authenticated generate* callables.
-    match /audio_cache/{cacheKey} {
+    // Layout: audio_cache/{name folder}/{tts voice}/{cacheKey} (functions/src/audioCacheModel.ts).
+    match /audio_cache/{document=**} {
       allow read, write: if false;
     }
 

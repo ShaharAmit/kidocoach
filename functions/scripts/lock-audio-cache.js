@@ -59,7 +59,7 @@ async function migrateCacheDocs() {
       batch.set(
         doc.ref,
         {
-          storagePath: `audio/${doc.id}.wav`,
+          storagePath: typeof data.storagePath === 'string' ? data.storagePath : `audio/${doc.id}.wav`,
           expireAt: data.expireAt ?? expireAt,
           audioUrl: deleteField,
           childName: deleteField,

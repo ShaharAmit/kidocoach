@@ -70,6 +70,15 @@ test('every string exists in English, Spanish and Hebrew with the same placehold
   assert.ok(count > 300, 'the tables are loaded');
 });
 
+test('the phone language picks the default: Hebrew, any Spanish, otherwise English', () => {
+  const { languageFromLocaleTag } = createLoader()('i18n/languages.ts');
+  for (const tag of ['he', 'he-IL', 'iw-IL', 'iw_IL']) assert.equal(languageFromLocaleTag(tag), 'he', tag);
+  for (const tag of ['es', 'es-ES', 'es-MX', 'es-419', 'ES_us']) assert.equal(languageFromLocaleTag(tag), 'es', tag);
+  for (const tag of ['en-US', 'fr-FR', 'ar-IL', 'pt-BR', '', null, undefined]) {
+    assert.equal(languageFromLocaleTag(tag), 'en', String(tag));
+  }
+});
+
 test('translate fills placeholders, picks plural forms and follows the current language', () => {
   const i18n = createLoader()('i18n/index.ts');
   assert.equal(i18n.getLanguage(), 'en', 'English is the default');
@@ -152,11 +161,11 @@ test('a half-translated activity shows its translated name but plays fully in En
   }
 });
 
-const serverSource = fs.readFileSync(path.join(root, 'functions/src/index.ts'), 'utf8');
+const serverSource = [fs.readFileSync(path.join(root, 'functions/src/index.ts'), 'utf8'), fs.readFileSync(path.join(root, 'functions/src/audioCacheModel.ts'), 'utf8')].join('\n');
 function serverBuildPart1AudioKey() {
   const grab = (regex) => {
     const match = regex.exec(serverSource);
-    assert.ok(match, `${regex} not found in functions/src/index.ts`);
+    assert.ok(match, `${regex} not found in functions/src`);
     return match[0];
   };
   const fns = [
@@ -289,4 +298,26 @@ test('seeding translated texts keeps cloud-edited fields, media and other langua
   assert.deepEqual(next.locales.he, { label: 'להתעורר' });
   assert.equal(entry.locales.es.label, undefined, 'the input entry is not mutated');
   assert.deepEqual(model.applyLocaleTexts(next, { es: { label: 'Despertar', part1: { text: '¡Buenos días, {name}!' } } }), next, 'idempotent');
+});
+
+test('praise clip keys match on the app and the server, and every language has its phrases', () => {
+  const load = createLoader();
+  const server = load('functions/src/praiseModel.ts');
+  const app = load('utils/praiseKey.ts');
+  assert.equal(app.PRAISE_VERSION, server.PRAISE_VERSION);
+  assert.equal(app.PRAISE_CLIP_COUNT, server.PRAISE_CLIP_COUNT);
+  for (const lang of [undefined, ...LANGUAGES]) {
+    for (let i = 0; i < server.PRAISE_CLIP_COUNT; i += 1) {
+      assert.equal(app.buildPraiseAudioKey(i, 'lia', 'cheerful', 'woman', lang), server.buildPraiseAudioKey(i, 'lia', 'cheerful', 'woman', lang));
+    }
+  }
+  assert.equal(server.buildPraiseAudioKey(0, 'lia', 'cheerful', 'woman', 'en'), 'praise0_lia_cheerful_woman');
+  assert.equal(server.buildPraiseAudioKey(2, 'lia', 'calm', 'man', 'he'), 'praise2_lia_calm_man_he');
+  for (const lang of LANGUAGES) {
+    const phrases = server.PRAISE_PHRASES[lang];
+    assert.equal(phrases.length, server.PRAISE_CLIP_COUNT, lang);
+    for (const phrase of phrases) assert.match(phrase, /\{name\}/, `${lang}: ${phrase}`);
+  }
+  assert.equal(server.praiseText(0, 'Lia'), 'Good job, Lia!');
+  assert.equal(server.hasPraisePhrases('fr'), false);
 });

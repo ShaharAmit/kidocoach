@@ -10,4 +10,5 @@ export const player: Messages['player'] = {
   nextActivity: 'Siguiente actividad',
   allDone: '🎉 ¡Todo listo!',
   completeMission: '¡Misión cumplida!',
+  parentHoldHint: 'Padres: mantengan pulsado 2 segundos para terminar ya',
 };

@@ -67,7 +67,7 @@ export function localPart1AudioPath(
   return localAudioPath(buildPart1AudioKey(activityKey || 'activity', childName || 'child', tone, voice));
 }
 
-async function audioFileExists(localPath: string): Promise<boolean> {
+export async function audioFileExists(localPath: string): Promise<boolean> {
   if (!localPath) return false;
   try {
     const info = await FileSystem.getInfoAsync(localPath);
@@ -102,7 +102,7 @@ async function isBrokenPromptClip(localPath: string): Promise<boolean> {
 }
 
 /** Clips are private Storage objects; an authenticated getDownloadURL is the only way to fetch them. */
-async function downloadPart1Audio(localPath: string, storagePath: string): Promise<boolean> {
+export async function downloadAudioClip(localPath: string, storagePath: string): Promise<boolean> {
   await ensureAudioDir();
 
   // If already exists and valid, skip download
@@ -183,7 +183,7 @@ export async function ensurePart1AudioReady(
     // A server whose catalog is a version behind would hand back the previous greeting; storing it
     // under the new key would pin the old audio forever, so only accept an exact key match.
     if (item?.status === 'ready' && item.storagePath && item.cacheKey === cacheKey) {
-      const ok = await downloadPart1Audio(localPath, item.storagePath);
+      const ok = await downloadAudioClip(localPath, item.storagePath);
       return ok ? localPath : null;
     }
 
@@ -231,7 +231,7 @@ export async function ensurePart1AudioForActivities(
           results.map(async (item) => {
             if (item.status !== 'ready' || !item.storagePath) return;
             if (item.cacheKey !== buildPart1AudioKey(item.activityKey, name, tone, voice)) return;
-            await downloadPart1Audio(localAudioPath(item.cacheKey), item.storagePath);
+            await downloadAudioClip(localAudioPath(item.cacheKey), item.storagePath);
           })
         );
       }

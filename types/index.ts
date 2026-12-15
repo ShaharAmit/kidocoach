@@ -5,6 +5,11 @@
 export type ActivityKey = string;
 
 export type ToneOption = 'cheerful' | 'encouraging' | 'calm';
+/**
+ * Stable app voice ids, stored in profiles and greeting cache keys; never renamed (older builds
+ * reject unknown values). Each maps to a TTS voice in VOICE_CATALOG
+ * (functions/src/audioCacheModel.ts): woman → Aoede, man → Kore. New voices get new ids.
+ */
 export type VoiceOption = 'woman' | 'man';
 export type ActivityStep = ActivityKey[];
 export type DurationMode = 'fixed' | 'variable';

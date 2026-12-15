@@ -40,7 +40,18 @@ export {
   getAffiliateSummary, paddleWebhook, trackAffiliateClick, updateAffiliateSettings,
 } from './affiliates';
 import { deleteAffiliateAttribution } from './affiliates';
+import {
+  AUDIO_CACHE_COLLECTION,
+  type AppVoice,
+  greetingDocPath,
+  greetingFolder,
+  greetingStoragePath,
+  isAppVoice,
+  normalizeNameToken,
+  ttsVoiceName,
+} from './audioCacheModel';
 import { queueAnalyticsDeletion } from './analyticsDeletion';
+import { PRAISE_CLIP_COUNT, buildPraiseAudioKey, hasPraisePhrases, praiseText } from './praiseModel';
 export { submitEarlyAccessLead, updateEarlyAccessPreference } from './earlyAccess';
 
 const db = getFirestore();
@@ -59,7 +70,7 @@ const geminiClient = new GoogleGenAI({
 });
 
 type Tone = 'cheerful' | 'encouraging' | 'calm';
-type Voice = 'woman' | 'man';
+type Voice = AppVoice;
 type AudioStatus = 'ready' | 'generating';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -228,7 +239,7 @@ function buildToneStyle(tone: Tone | undefined): string {
 }
 
 function mapVoiceToGemini(voice: Voice | undefined): string {
-  return voice === 'man' ? 'Kore' : 'Aoede';
+  return ttsVoiceName(voice ?? 'woman');
 }
 
 /**
@@ -237,16 +248,6 @@ function mapVoiceToGemini(voice: Voice | undefined): string {
  * every other character becomes `0` + 6 hex digits, so distinct non-Latin names (e.g. Hebrew)
  * never share one audio clip. Validated names contain no digits, so the encoding is unambiguous.
  */
-function normalizeNameToken(childName: string): string {
-  return Array.from(childName.normalize('NFC').trim().toLowerCase())
-    .map((char) => {
-      if (/[a-z0-9]/.test(char)) return char;
-      if (/[\s'.\-_]/.test(char)) return '_';
-      return `0${(char.codePointAt(0) ?? 0).toString(16).padStart(6, '0')}`;
-    })
-    .join('');
-}
-
 function requireUid(request: CallableRequest<unknown>): string {
   const uid = request.auth?.uid;
   if (!uid) {
@@ -353,12 +354,8 @@ function parseGreetingLanguage(raw: unknown): string | undefined {
 
 function parseVoice(raw: unknown): Voice | undefined {
   if (raw === undefined || raw === null) return undefined;
-  if (raw === 'woman' || raw === 'man') return raw;
+  if (isAppVoice(raw)) return raw;
   throw new HttpsError('invalid-argument', 'voice must be woman or man.');
-}
-
-function audioStoragePath(cacheKey: string): string {
-  return `audio/${cacheKey}.wav`;
 }
 
 function expireAtFromNow(): Timestamp {
@@ -366,9 +363,9 @@ function expireAtFromNow(): Timestamp {
 }
 
 type GenerationClaim =
-  | { action: 'ready' }
+  | { action: 'ready'; storagePath?: string }
   | { action: 'in-progress' }
-  | { action: 'generate' };
+  | { action: 'generate'; previousStoragePath?: string };
 
 /**
  * Bumped when the synthesis request changes in a way that invalidates clips already cached. v2
@@ -380,6 +377,11 @@ const TTS_PROMPT_VERSION = 2;
 
 function isReusableReadyClip(data: Record<string, unknown>): boolean {
   return data.ttsModel !== 'gemini-3.8-flash-tts' || data.ttsPromptVersion === TTS_PROMPT_VERSION;
+}
+
+function storedPath(data: Record<string, unknown> | undefined): string | undefined {
+  const path = data?.storagePath;
+  return typeof path === 'string' && path.startsWith('audio/') ? path : undefined;
 }
 
 /**
@@ -404,7 +406,7 @@ async function claimAudioGeneration(
       if (expireAtMs - Date.now() < AUDIO_CACHE_TTL_MS - AUDIO_CACHE_TTL_REFRESH_MS) {
         tx.update(cacheRef, { expireAt: expireAtFromNow() });
       }
-      return { action: 'ready' };
+      return { action: 'ready', storagePath: storedPath(data) };
     }
 
     const claimedAtMs =
@@ -440,7 +442,7 @@ async function claimAudioGeneration(
       },
       { merge: true }
     );
-    return { action: 'generate' };
+    return { action: 'generate', previousStoragePath: storedPath(data) };
   });
 }
 
@@ -567,31 +569,58 @@ async function generatePart1AudioInternal(
 
   const selectedTone = tone ?? template.tone;
   const selectedVoice = voice ?? 'woman';
-  const spokenText = template.text.replace(/\{name\}/g, childName);
-  const cacheKey = buildPart1AudioKey(activityKey, childName, selectedTone, selectedVoice, template.version, lang);
-  const storagePath = audioStoragePath(cacheKey);
-  const cacheRef = db.collection('audio_cache').doc(cacheKey);
+  return resolveOrGenerateClip(uid, {
+    label: 'part1Audio',
+    childName,
+    cacheKey: buildPart1AudioKey(activityKey, childName, selectedTone, selectedVoice, template.version, lang),
+    text: template.text.replace(/\{name\}/g, childName),
+    tone: selectedTone,
+    voice: selectedVoice,
+    fields: { type: 'part1', activityKey, ...(lang ? { lang } : {}) },
+  });
+}
+
+interface ClipRequest {
+  /** Log prefix. */
+  label: string;
+  childName: string;
+  cacheKey: string;
+  /** Spoken verbatim. */
+  text: string;
+  tone: Tone;
+  voice: Voice;
+  /** Stored on the cache doc and as Storage metadata; never the child's name. */
+  fields: Record<string, string>;
+}
+
+/**
+ * Returns a cached clip or synthesizes it once (`status: 'generating'` claim first, so parallel
+ * requests never generate it twice). Clips live in the child's name folder, per voice.
+ */
+async function resolveOrGenerateClip(uid: string, clip: ClipRequest): Promise<Part1AudioResult> {
+  const { label, cacheKey, tone: selectedTone, voice: selectedVoice, fields } = clip;
+  const folder = greetingFolder(clip.childName);
+  const storagePath = greetingStoragePath(folder, selectedVoice, cacheKey);
+  const cacheRef = db.doc(greetingDocPath(folder, selectedVoice, cacheKey));
 
   // Data minimization: the doc never stores the child's name in plain text.
   const claim = await claimAudioGeneration(uid, cacheRef, {
     id: cacheKey,
-    type: 'part1',
-    activityKey,
+    ...fields,
     tone: selectedTone,
     voice: selectedVoice,
-    ...(lang ? { lang } : {}),
     storagePath,
   });
 
   if (claim.action === 'ready') {
-    return { storagePath, cacheKey, status: 'ready' };
+    return { storagePath: claim.storagePath ?? storagePath, cacheKey, status: 'ready' };
   }
   if (claim.action === 'in-progress') {
     return { storagePath: null, cacheKey, status: 'generating' };
   }
 
   try {
-    const rawAudio = await synthesizeWithGeminiTts(spokenText, selectedTone, selectedVoice);
+    const rawAudio = await synthesizeWithGeminiTts(clip.text, selectedTone, selectedVoice);
     const audioBuffer = ttsAudioToWav(rawAudio);
 
     if (!isValidWavBuffer(audioBuffer)) {
@@ -603,13 +632,11 @@ async function generatePart1AudioInternal(
       contentType: 'audio/wav',
       metadata: {
         metadata: {
-          activityKey,
-          type: 'part1',
+          ...fields,
           ttsProvider: 'gemini',
           ttsModel: geminiModel,
           ttsVoice: mapVoiceToGemini(selectedVoice),
           ttsTone: selectedTone,
-          ...(lang ? { lang } : {}),
           generatedAt: new Date().toISOString(),
         },
       },
@@ -626,11 +653,19 @@ async function generatePart1AudioInternal(
       { merge: true }
     );
 
-    console.info(`[part1Audio] Generated: ${cacheKey}`);
+    // A clip regenerated at a new path (e.g. an older layout) leaves its old file behind.
+    const previous = claim.previousStoragePath;
+    if (previous && previous !== storagePath) {
+      await getStorage().bucket().file(previous).delete({ ignoreNotFound: true }).catch((err) =>
+        console.warn(`[${label}] Could not delete replaced clip ${previous}:`, err)
+      );
+    }
+
+    console.info(`[${label}] Generated: ${cacheKey}`);
     return { storagePath, cacheKey, status: 'ready' };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error';
-    console.error(`[part1Audio] Error for ${cacheKey}:`, message);
+    console.error(`[${label}] Error for ${cacheKey}:`, message);
 
     // Release the claim so a later attempt can retry.
     await cacheRef.set(
@@ -638,7 +673,7 @@ async function generatePart1AudioInternal(
       { merge: true }
     );
 
-    throw new HttpsError('internal', 'Part 1 audio generation failed.');
+    throw new HttpsError('internal', 'Audio generation failed.');
   }
 }
 
@@ -697,6 +732,61 @@ export const generateRoutinePart1Audio = onCall(
       })
     );
 
+    return { results };
+  }
+);
+
+interface GeneratePraiseAudioRequest {
+  childName: string;
+  tone?: Tone;
+  voice?: Voice;
+  /** Family language; absent = English. */
+  lang?: string;
+}
+
+interface GeneratePraiseAudioResponse {
+  results: Array<{ index: number; storagePath: string | null; cacheKey: string; status: AudioStatus }>;
+}
+
+/**
+ * Firebase Cloud Function: generatePraiseAudio
+ *
+ * Returns (generating once) the child's personalized praise clips for one voice, tone and
+ * language. The phrases are server-owned (praiseModel.ts).
+ */
+export const generatePraiseAudio = onCall(
+  { timeoutSeconds: 120, memory: '512MiB', maxInstances: 5 },
+  async (request: CallableRequest<GeneratePraiseAudioRequest>): Promise<GeneratePraiseAudioResponse> => {
+    const uid = requireUid(request);
+    const childName = validateChildName(request.data?.childName);
+    const tone = parseTone(request.data?.tone) ?? 'cheerful';
+    const voice = parseVoice(request.data?.voice) ?? 'woman';
+    const lang = parseGreetingLanguage(request.data?.lang);
+    if (!hasPraisePhrases(lang)) {
+      throw new HttpsError('invalid-argument', `No praise phrases for ${lang}.`);
+    }
+
+    const nameToken = normalizeNameToken(childName);
+    const results = await Promise.all(
+      Array.from({ length: PRAISE_CLIP_COUNT }, async (_, index) => {
+        const cacheKey = buildPraiseAudioKey(index, nameToken, tone, voice, lang);
+        try {
+          const res = await resolveOrGenerateClip(uid, {
+            label: 'praiseAudio',
+            childName,
+            cacheKey,
+            text: praiseText(index, childName, lang),
+            tone,
+            voice,
+            fields: { type: 'praise', praiseIndex: String(index), ...(lang ? { lang } : {}) },
+          });
+          return { index, ...res };
+        } catch (err) {
+          console.error(`[generatePraiseAudio] Failed for ${cacheKey}:`, err);
+          return { index, storagePath: null, cacheKey, status: 'generating' as const };
+        }
+      })
+    );
     return { results };
   }
 );
@@ -964,20 +1054,36 @@ export const awardRoutineStepStar = onCall(
   }
 );
 
+async function deleteClipFiles(label: string, storagePaths: string[]): Promise<void> {
+  for (const storagePath of new Set(storagePaths)) {
+    try {
+      await getStorage().bucket().file(storagePath).delete({ ignoreNotFound: true });
+    } catch (err) {
+      console.warn(`[${label}] Could not delete ${storagePath}:`, err);
+    }
+  }
+}
+
+/** Greeting expired (TTL) or removed: delete its clip. */
+export const onGreetingCacheDocDeleted = onDocumentDeleted(
+  `${AUDIO_CACHE_COLLECTION}/{folder}/{ttsVoice}/{cacheKey}`,
+  async (event) => {
+    const { folder, ttsVoice, cacheKey } = event.params;
+    const recorded = storedPath(event.data?.data());
+    await deleteClipFiles('onGreetingCacheDocDeleted', [
+      ...(recorded ? [recorded] : []),
+      `audio/${folder}/${ttsVoice}/${cacheKey}.wav`,
+    ]);
+  }
+);
+
+/** Old flat layout (`audio_cache/{cacheKey}`, `audio/{cacheKey}.wav`), kept until every doc is migrated or expired. */
 export const onAudioCacheDocDeleted = onDocumentDeleted(
-  'audio_cache/{cacheKey}',
+  `${AUDIO_CACHE_COLLECTION}/{cacheKey}`,
   async (event) => {
     const cacheKey = event.params.cacheKey;
-    const storagePaths = [`audio/${cacheKey}.wav`, `audio/${cacheKey}.mp3`];
-
-    for (const storagePath of storagePaths) {
-      try {
-        await getStorage().bucket().file(storagePath).delete();
-        console.info(`[onAudioCacheDeleted] Deleted storage file: ${storagePath}`);
-      } catch (err) {
-        console.warn(`[onAudioCacheDeleted] Could not delete ${storagePath}:`, err);
-      }
-    }
+    // Only the flat paths: a migrated doc's clip has moved into its name folder.
+    await deleteClipFiles('onAudioCacheDocDeleted', [`audio/${cacheKey}.wav`, `audio/${cacheKey}.mp3`]);
   }
 );
 

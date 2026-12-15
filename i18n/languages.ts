@@ -14,6 +14,17 @@ export function isLanguage(value: unknown): value is Language {
   return LANGUAGES.some((language) => language.code === value);
 }
 
+/**
+ * The app language for a phone's primary language (BCP 47 tag such as `he-IL`, `es-419`):
+ * Hebrew (`iw` is Android's legacy code) → Hebrew, any Spanish → Spanish, anything else → English.
+ */
+export function languageFromLocaleTag(tag: string | null | undefined): Language {
+  const code = (tag ?? '').trim().toLowerCase().split(/[-_]/)[0];
+  if (code === 'he' || code === 'iw') return 'he';
+  if (code === 'es') return 'es';
+  return DEFAULT_LANGUAGE;
+}
+
 export function isRtlLanguage(language: Language): boolean {
   return LANGUAGES.some((entry) => entry.code === language && entry.rtl);
 }
