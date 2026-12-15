@@ -13,8 +13,8 @@ Checked on **2026-12-12** by going through `docs/`, `README.md` and `website/REA
 ### Website payments are live on Paddle, but checkout is hidden
 
 - [x] 2026-12-15: Paddle verified the account (seller 505312, legal name Liron David) and approved `kidocoach.app` (Apple Pay verified). Default payment link `https://kidocoach.app/profile`. Functions run with `PADDLE_ENVIRONMENT=live`, live price ids and the live RevenueCat Paddle app (`appdaf7393133`); the website uses the `live_` client token.
-- [ ] Checkout is hidden from the public (`WEB_PAYMENTS_PUBLIC = false` in `website/src/pages/Profile.tsx`). `/profile?checkout=preview` shows it for testing in that browser tab. Flip the constant to open web sales.
-- [ ] Delete the test coupon `LIVETEST100` (`dsc_01m9xcg2afrrh52w3e90tff748`, 100% first payment, 3 uses, expires 2026-12-18) and cancel any test subscriptions once the live test passes.
+- [ ] Checkout is hidden from the public (`WEB_PAYMENTS_PUBLIC = false` in `website/src/pages/Profile.tsx`); production builds contain no checkout code or Paddle token. For internal tests, run the site with `npm run dev` and open `/profile?checkout=preview`. Flip the constant to open web sales.
+- [x] 2026-12-15 live test: a $0 yearly purchase (coupon `LIVETEST100`) granted `kidocoach_pro` in RevenueCat (production) and reached `paddleWebhook`. The test subscription was cancelled and the coupon archived.
 - [ ] Ask Paddle support to set the display name (checkout and receipt seller name) to `KidoCoach`; it is `TipYourTone` now.
 - [ ] Run the **release acceptance** tests in `website/README.md`: web ↔ native access both ways, closing the tab during checkout, cancel vs expire, refund, renewal, coupons, partner link → commission (and refund reversal), account deletion cancels Paddle, offline mobile launch.
 

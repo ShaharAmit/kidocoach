@@ -23,8 +23,9 @@ import '../styles/subscribe.css';
 
 // Web checkout is hidden for now; flip to true to show the subscription/payment card to everyone.
 const WEB_PAYMENTS_PUBLIC = false;
-// `/profile?checkout=preview` shows it for the rest of the browser tab (testing live payments).
-const SHOW_WEB_PAYMENTS = WEB_PAYMENTS_PUBLIC || hasCheckoutPreview();
+// Internal tests only: in a dev build (`npm run dev`), `/profile?checkout=preview` shows it for the
+// rest of the browser tab. Production builds strip this, so the public site never shows checkout.
+const SHOW_WEB_PAYMENTS = WEB_PAYMENTS_PUBLIC || (import.meta.env.DEV && hasCheckoutPreview());
 
 function hasCheckoutPreview(): boolean {
   if (typeof window === 'undefined') return false;
