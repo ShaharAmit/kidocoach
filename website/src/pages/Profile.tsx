@@ -21,8 +21,22 @@ import { identifyUser, setAnalyticsUserProperties, trackEvent } from '../service
 import type { ChildProfile } from '../../../types';
 import '../styles/subscribe.css';
 
-// Web checkout is hidden for now; flip to true to show the subscription/payment card again.
-const SHOW_WEB_PAYMENTS = false;
+// Web checkout is hidden for now; flip to true to show the subscription/payment card to everyone.
+const WEB_PAYMENTS_PUBLIC = false;
+// `/profile?checkout=preview` shows it for the rest of the browser tab (testing live payments).
+const SHOW_WEB_PAYMENTS = WEB_PAYMENTS_PUBLIC || hasCheckoutPreview();
+
+function hasCheckoutPreview(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (new URLSearchParams(window.location.search).get('checkout') === 'preview') {
+      window.sessionStorage.setItem('checkout_preview', '1');
+    }
+    return window.sessionStorage.getItem('checkout_preview') === '1';
+  } catch {
+    return false;
+  }
+}
 
 function messageFor(error: unknown): string {
   const authMessage = getAuthErrorMessage(error);

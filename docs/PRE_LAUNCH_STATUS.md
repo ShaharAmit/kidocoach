@@ -10,18 +10,12 @@ Checked on **2026-12-12** by going through `docs/`, `README.md` and `website/REA
 - [ ] **Play Console Data safety form**: enter the answers from *Store privacy answers* in `docs/LAUNCH_RULES.md`. (App Store privacy labels were published 2026-11-27.)
 - [ ] **Lawyer review** of the privacy policy and terms.
 
-### Website payments still run in the Paddle sandbox (live account ready, awaiting approval)
+### Website payments are live on Paddle, but checkout is hidden
 
-- [ ] **Live Paddle account (TipYourTone, seller 505312) is set up; waiting for Paddle approval.** Done on 2026-12-15:
-  - catalog: product `pro_01m9x7r41sf080n8dxw5ftjxtn`, Yearly $49.99 `pri_01m9x7r48r2fe1qrhanggchb6s`, 3 Months $24.99 `pri_01m9x7r4edj6h79hcqgm6yd8qx` (no live coupon yet; sandbox `WEB10` was a test);
-  - API key in secret `PADDLE_API_KEY`, `live_` client token, webhook `paddleWebhook` (traffic `platform`, secret `PADDLE_LIVE_WEBHOOK_SECRET`);
-  - statement descriptor `KIDOCOACH`, overlay colour `#126480`, account email `support@kidocoach.app`; tax, payment methods and checkout features match the sandbox;
-  - RevenueCat Paddle app `appdaf7393133` (live) with both products on `kidocoach_pro`, `$rc_annual` and `$rc_three_month`; RevenueCat created its own live Paddle destination;
-  - Terms name the business and link a refund policy (`/terms#refunds`), deployed;
-  - functions switch accounts with `PADDLE_ENVIRONMENT` (`functions/src/paddleConfig.ts`); still `sandbox`.
-- [ ] Waiting on Paddle: account verification (ID, bank) and the `kidocoach.app` checkout domain (`pending_review`). Prices are visible only after sign-in, so upload a screenshot of the plans on `/profile` if the review asks.
-- [ ] Ask Paddle support to set the display name (checkout and receipt seller name) to `KidoCoach`; the legal name stays TipYourTone.
-- [ ] After approval: set the live default payment link `https://kidocoach.app/profile`, switch `PADDLE_ENVIRONMENT=live`, the live price ids, RevenueCat Paddle key and `live_` client token (values in `functions/.env.kids-routine-coach-app` and `website/.env`), deploy functions then website, and run a $0 live purchase with a single-use 100% discount.
+- [x] 2026-12-15: Paddle verified the account (seller 505312, legal name Liron David) and approved `kidocoach.app` (Apple Pay verified). Default payment link `https://kidocoach.app/profile`. Functions run with `PADDLE_ENVIRONMENT=live`, live price ids and the live RevenueCat Paddle app (`appdaf7393133`); the website uses the `live_` client token.
+- [ ] Checkout is hidden from the public (`WEB_PAYMENTS_PUBLIC = false` in `website/src/pages/Profile.tsx`). `/profile?checkout=preview` shows it for testing in that browser tab. Flip the constant to open web sales.
+- [ ] Delete the test coupon `LIVETEST100` (`dsc_01m9xcg2afrrh52w3e90tff748`, 100% first payment, 3 uses, expires 2026-12-18) and cancel any test subscriptions once the live test passes.
+- [ ] Ask Paddle support to set the display name (checkout and receipt seller name) to `KidoCoach`; it is `TipYourTone` now.
 - [ ] Run the **release acceptance** tests in `website/README.md`: web ↔ native access both ways, closing the tab during checkout, cancel vs expire, refund, renewal, coupons, partner link → commission (and refund reversal), account deletion cancels Paddle, offline mobile launch.
 
 ### Release checks
