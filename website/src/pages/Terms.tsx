@@ -12,10 +12,11 @@ export default function TermsPage() {
     <PageShell width="legal">
       <article className="card legal-card">
         <h1>Terms and Conditions</h1>
-        <p className="meta">Kidocoach | Last updated: 25/10/2026</p>
+        <p className="meta">Kidocoach | Last updated: 15/12/2026</p>
 
         <p>
-          Welcome to Kidocoach! These terms cover our website, Early Access waitlist, and web subscriptions.
+          Welcome to Kidocoach! Kidocoach is operated by Liron David (TipYourTone), a sole proprietor in Israel.
+          These terms cover our website, Early Access waitlist, and web subscriptions.
         </p>
 
         <section>
@@ -53,13 +54,27 @@ export default function TermsPage() {
             billing interval, applicable taxes, trial or discount terms, and renewal terms before payment.
             Recurring subscriptions renew until cancelled. Manage or cancel web subscriptions through the Paddle
             customer portal linked from your profile page; Apple and Google purchases are managed through their stores.
-            Refund requests are subject to the applicable provider rules and your statutory rights.
+            Refund requests are subject to the applicable provider rules and your statutory rights (see Refund Policy below).
           </p>
           <p>
             Subscription access follows your parent account, not your device. Use the same sign-in
             method on web and mobile. Web coupon codes apply only to eligible web purchases.
             Discount eligibility and duration are shown at checkout; a discount may replace a trial
             or introductory offer. Affiliate links do not guarantee a discount.
+          </p>
+        </section>
+
+        <section id="refunds">
+          <h2>Refund Policy</h2>
+          <p>
+            Web subscriptions are sold by Paddle.com, our merchant of record, and refunds follow the{' '}
+            <a href="https://www.paddle.com/legal/refund-policy" target="_blank" rel="noopener noreferrer">Paddle Refund Policy</a>.
+            You can request a refund within 14 days of a payment through{' '}
+            <a href="https://paddle.net" target="_blank" rel="noopener noreferrer">paddle.net</a> or the Paddle
+            customer portal linked from your profile page, or ask us at support@kidocoach.app. Approved refunds go back to the original payment method.
+            Cancelling stops future renewals; access continues until the end of the period you paid for. This does
+            not limit any statutory right you have to withdraw from the purchase. Purchases made through the App Store
+            or Google Play are refunded by Apple or Google under their own policies.
           </p>
         </section>
 

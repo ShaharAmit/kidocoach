@@ -69,6 +69,7 @@ export default function SiteHeader() {
             )}
             <div className="menu-divider" role="separator" />
             <Link to="/terms" aria-current={current('/terms')} onClick={close}>Terms and Conditions</Link>
+            <Link to="/terms#refunds" onClick={close}>Refund Policy</Link>
             <Link to="/privacy" aria-current={current('/privacy')} onClick={close}>Privacy Policy</Link>
             <button type="button" onClick={() => { close(); openPrivacyChoices(); }}>
               Privacy choices

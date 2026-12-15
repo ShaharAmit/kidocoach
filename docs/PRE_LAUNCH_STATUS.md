@@ -14,6 +14,9 @@ Checked on **2026-12-12** by going through `docs/`, `README.md` and `website/REA
 
 - [ ] The website uses a `test_` client token (`VITE_PADDLE_CLIENT_TOKEN`) and the server reads `PADDLE_SANDBOX_API_KEY` (`functions/src/billing.ts`). Going live needs:
   - a live Paddle account: catalog/prices, API key, `live_` client token, website approval, branding (`website/README.md` → Paddle steps);
+  - Paddle's website review needs the legal name (TipYourTone) in the Terms and a refund policy linked from the site navigation: added on 2026-12-15 (`/terms#refunds`, footer and menu link), **not deployed yet**. Prices are visible only after sign-in, so upload a screenshot of the plans on `/profile` with the review;
+  - the checkout and receipt seller name is the account's display name; only Paddle support can set it to `KidoCoach` (the legal name stays TipYourTone);
+  - the Paddle account email is `support@kidocoach.app` (Cloudflare Email Routing → both founders); the sandbox was switched on 2026-12-15, use the same on the live account;
   - a RevenueCat Paddle app for the live account, with its products attached to the same entitlement;
   - live webhook secret (`PADDLE_WEBHOOK_SECRET`) and live API key wired into the functions, then redeploy the functions and the website.
 - [ ] Run the **release acceptance** tests in `website/README.md`: web ↔ native access both ways, closing the tab during checkout, cancel vs expire, refund, renewal, coupons, partner link → commission (and refund reversal), account deletion cancels Paddle, offline mobile launch.

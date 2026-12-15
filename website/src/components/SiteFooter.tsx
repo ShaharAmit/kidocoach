@@ -14,6 +14,7 @@ export default function SiteFooter() {
         <Link to="/visual-routine-schedule-for-kids">Visual Schedules</Link>
         <Link to="/profile">Profile</Link>
         <Link to="/terms">Terms</Link>
+        <Link to="/terms#refunds">Refund Policy</Link>
         <Link to="/privacy">Privacy</Link>
         <button type="button" className="privacy-choices" onClick={openPrivacyChoices}>
           Privacy choices
