@@ -899,7 +899,7 @@ export const removeChild = onCall(
   { timeoutSeconds: 120, memory: '256MiB' },
   async (request: CallableRequest<{ childId?: unknown }>): Promise<{ removed: true }> => {
     const uid = requireUid(request);
-    const childId = request.data?.childId === undefined ? null : parseChildId(request.data.childId);
+    const childId = request.data?.childId == null ? null : parseChildId(request.data.childId);
     if (!childId) {
       throw new HttpsError('invalid-argument', 'childId is not a valid child.');
     }

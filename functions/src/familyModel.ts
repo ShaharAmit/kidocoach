@@ -18,9 +18,10 @@ export function isExtraChildId(value: unknown): value is string {
   return typeof value === 'string' && EXTRA_CHILD_ID.test(value);
 }
 
-/** `undefined` (older clients) and `primary` are the primary child; anything malformed is `null`. */
+/** `undefined`/`null` (older clients) and `primary` are the primary child; anything malformed is `null`. */
 export function parseChildId(value: unknown): string | null {
-  if (value === undefined || value === PRIMARY_CHILD_ID) return PRIMARY_CHILD_ID;
+  // The callable SDK serializes an `undefined` field as `null`, so both mean "no child given".
+  if (value === undefined || value === null || value === PRIMARY_CHILD_ID) return PRIMARY_CHILD_ID;
   return isExtraChildId(value) ? value : null;
 }
 

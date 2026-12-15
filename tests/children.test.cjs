@@ -469,9 +469,10 @@ const familyModel = loader()('functions/src/familyModel.ts');
 test('server and app agree on child ids; older clients mean the first child', () => {
   assert.equal(familyModel.PRIMARY_CHILD_ID, kids.PRIMARY_CHILD_ID);
   assert.equal(familyModel.parseChildId(undefined), 'primary');
+  assert.equal(familyModel.parseChildId(null), 'primary', 'the callable SDK sends an undefined field as null');
   assert.equal(familyModel.parseChildId('primary'), 'primary');
   assert.equal(familyModel.parseChildId(MAYA), MAYA);
-  for (const bad of [null, '', 'main', 'c123', `${MAYA}/x`, '../users', 7, {}]) {
+  for (const bad of ['', 'main', 'c123', `${MAYA}/x`, '../users', 7, {}]) {
     assert.equal(familyModel.parseChildId(bad), null, JSON.stringify(bad));
   }
   assert.deepEqual(familyModel.childIdsOfUserDoc(undefined), []);

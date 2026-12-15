@@ -165,10 +165,12 @@ export async function awardRoutineStepStar(
     functions,
     'awardRoutineStepStar'
   );
+  const { childId: _queuedChildId, ...rest } = payload;
   const childId = awardChildId(payload);
+  // Omit the key for the first child: the callable SDK would send `undefined` as `null`.
   const result = await callable({
-    ...payload,
-    childId: childId === PRIMARY_CHILD_ID ? undefined : childId,
+    ...rest,
+    ...(childId === PRIMARY_CHILD_ID ? {} : { childId }),
     stars: payload.stars ?? 1,
   });
   return result.data;
