@@ -37,7 +37,9 @@ function harness() {
     docs.set(pathname, next);
   };
   const db = {
-    collection: (name) => ({ doc: (id) => ({ id, path: `${name}/${id}` }) }),
+    collection: (name) => ({ doc: (id) => ({
+      id, path: `${name}/${id}`, get: async () => ({ data: () => docs.get(`${name}/${id}`) }),
+    }) }),
     runTransaction: async (fn) => {
       const writes = [];
       const result = await fn({
@@ -62,7 +64,9 @@ function harness() {
   });
   const submit = (email, consentVersion) => server.submitEarlyAccessLead({ data: { email, consentVersion } });
   const prefs = (data) => server.updateEarlyAccessPreference({ data });
-  return { docs, submit, prefs };
+  const account = (action, email = 'parent@example.com') =>
+    server.accountLaunchEmails({ auth: { token: { email } }, data: { action } });
+  return { docs, submit, prefs, account };
 }
 
 const idOf = (email) => crypto.createHash('sha256').update(email).digest('hex');
@@ -135,5 +139,27 @@ test('exports carry preference links and are safe to open in a spreadsheet', () 
   });
   assert.equal(row.unsubscribe_url, `https://kidocoach.app/email-preferences?id=${id}&t=${'b'.repeat(32)}&action=unsubscribe`);
   assert.equal(row.confirmed, 'yes');
+  assert.equal(row.resubscribed_at, '');
+  const back = model.exportRow(id, {
+    email: 'parent@example.com', unsubscribeToken: 'b'.repeat(32), consent: { version: 'profile_opt_in_v1' },
+    resubscribedAt: { toDate: () => new Date('2026-12-18T09:00:00Z') },
+  });
+  assert.equal(back.resubscribed_at, '2026-12-18T09:00:00.000Z');
   assert.equal(model.toCsv([{ email: '=HYPERLINK("x")', n: 'a,b' }]), 'email,n\n"\'=HYPERLINK(""x"")","a,b"\n');
+});
+
+test('the profile checkbox ticks and unticks the account email on the shared list', async () => {
+  const h = harness();
+  const path = `early_access/${idOf('parent@example.com')}`;
+  assert.deepEqual(await h.account('get'), { subscribed: false });
+  assert.deepEqual(await h.account('subscribe'), { subscribed: true });
+  assert.equal(h.docs.get(path).consent.version, 'profile_opt_in_v1');
+  assert.equal(h.docs.get(path).consent.method, 'profile_checkbox');
+  const token = h.docs.get(path).unsubscribeToken;
+  assert.deepEqual(await h.account('unsubscribe'), { subscribed: false });
+  assert.deepEqual(h.docs.get(path), { emailHash: idOf('parent@example.com'), unsubscribeToken: token, unsubscribedAt: 'now' });
+  assert.deepEqual(await h.account('get'), { subscribed: false });
+  assert.deepEqual(await h.account('subscribe'), { subscribed: true });
+  assert.equal(h.docs.get(path).resubscribedAt, 'now');
+  await assert.rejects(() => h.account('get', ''), { code: 'failed-precondition' });
 });

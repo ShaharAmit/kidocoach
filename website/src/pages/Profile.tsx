@@ -12,6 +12,7 @@ import { parseCampaign, readCampaign } from '../services/campaign';
 import { loadChildProfile } from '../services/registration';
 import RegistrationQuestionnaire from '../components/RegistrationQuestionnaire';
 import SignInCard from '../components/SignInCard';
+import LaunchEmailOptIn from '../components/LaunchEmailOptIn';
 import PartnerPanel from '../components/PartnerPanel';
 import PageShell from '../components/PageShell';
 import { AccountBar, Button, Card, Field, Loading, Notice, PageHead, type NoticeTone } from '../components/ui';
@@ -250,6 +251,7 @@ export default function ProfilePage() {
       ) : (
         <>
           <AccountBar email={user.email ?? 'parent'} busy={busy} onSignOut={() => void run(() => signOut(auth))} />
+          {user.email && <LaunchEmailOptIn uid={user.uid} email={user.email} />}
           {accountError ? (
             <Card>
               <Notice tone="error" role="alert">{accountError}</Notice>

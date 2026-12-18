@@ -9,6 +9,7 @@ import ProviderSignInButton from './ProviderSignInButton';
 import { Button, Card, Field, Notice, type NoticeTone } from './ui';
 import { setAnalyticsUserProperties, trackEvent } from '../services/analytics';
 import { readReferral } from '../services/referral';
+import { launchEmailConsentText, subscribeAfterSignUp } from '../services/earlyAccess';
 
 type AuthMethod = 'password' | SignInProvider;
 
@@ -35,6 +36,9 @@ export default function SignInCard({ title }: { title?: string }) {
   const [register, setRegister] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [confirmTouched, setConfirmTouched] = useState(false);
+  const [launchEmails, setLaunchEmails] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pendingProvider, setPendingProvider] = useState<SignInProvider | null>(null);
   const [message, setMessage] = useState<{ text: string; tone: NoticeTone } | null>(null);
@@ -55,17 +59,43 @@ export default function SignInCard({ title }: { title?: string }) {
     }
   }
 
+  const passwordsMismatch = register && confirmPassword !== '' && confirmPassword !== password
+    && (confirmTouched || confirmPassword.length >= password.length);
+
+  /**
+   * Shown in both modes: "Sign in" with Google/Apple creates an account for an unknown address too.
+   * Unticked means no consent (never inferred); a failed save leaves the Profile box to retry.
+   */
+  function saveLaunchEmailChoice(credential: UserCredential): void {
+    if (!launchEmails || !credential.user.email) return;
+    subscribeAfterSignUp()
+      .then(() => trackEvent('launch_emails_opt_in'))
+      .catch((error: unknown) => console.warn('[Auth] Launch email opt-in failed:', error));
+  }
+
   function authenticate(event: FormEvent) {
     event.preventDefault();
+    if (register && password !== confirmPassword) {
+      setConfirmTouched(true);
+      return;
+    }
     const partner = readReferral()?.code;
-    void run(async () => trackAuth(await (register
-      ? createUserWithEmailAndPassword(auth, email.trim(), password)
-      : signInWithEmailAndPassword(auth, email.trim(), password)), 'password', partner));
+    void run(async () => {
+      const credential = await (register
+        ? createUserWithEmailAndPassword(auth, email.trim(), password)
+        : signInWithEmailAndPassword(auth, email.trim(), password));
+      saveLaunchEmailChoice(credential);
+      trackAuth(credential, 'password', partner);
+    });
   }
 
   function signInWith(provider: SignInProvider) {
     const partner = readReferral()?.code;
-    void run(async () => trackAuth(await signInWithProvider(provider), provider, partner), provider);
+    void run(async () => {
+      const credential = await signInWithProvider(provider);
+      saveLaunchEmailChoice(credential);
+      trackAuth(credential, provider, partner);
+    }, provider);
   }
 
   function resetPassword() {
@@ -109,6 +139,18 @@ export default function SignInCard({ title }: { title?: string }) {
             required minLength={register ? 6 : undefined} value={password}
             onChange={(e) => setPassword(e.target.value)} disabled={busy} />
         </Field>
+        {register && (
+          <Field label="Confirm password" error={passwordsMismatch ? 'The passwords do not match.' : undefined}>
+            <input type="password" autoComplete="new-password" required minLength={6} value={confirmPassword}
+              aria-invalid={passwordsMismatch} onBlur={() => setConfirmTouched(true)}
+              onChange={(e) => setConfirmPassword(e.target.value)} disabled={busy} />
+          </Field>
+        )}
+        <label className="check-row">
+          <input type="checkbox" checked={launchEmails} disabled={busy}
+            onChange={(e) => setLaunchEmails(e.target.checked)} />
+          <span>{launchEmailConsentText(email.trim() || 'my account email')}</span>
+        </label>
         <Button type="submit" size="lg" block disabled={busy}>{register ? 'Create account' : 'Sign in'}</Button>
       </form>
       {message && <Notice tone={message.tone} role="status" aria-live="polite">{message.text}</Notice>}

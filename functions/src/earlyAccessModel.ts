@@ -17,7 +17,7 @@ export type PreferenceStatus = 'confirmed' | 'unsubscribed' | 'invalid';
 export interface LeadConsent {
   version: string;
   purpose: string;
-  method: 'signup_form' | 'email_link';
+  method: 'signup_form' | 'email_link' | 'profile_checkbox';
 }
 
 export interface ExportRow {
@@ -25,6 +25,8 @@ export interface ExportRow {
   consent_version: string;
   confirmed: 'yes' | 'no';
   needs_reconfirm: 'yes' | 'no';
+  /** Set when someone who unsubscribed opted in again; unblock them in the email provider. */
+  resubscribed_at: string;
   confirm_url: string;
   unsubscribe_url: string;
 }
@@ -68,6 +70,13 @@ export function isMailable(data: Record<string, unknown>): boolean {
   return typeof data.email === 'string' && !data.unsubscribedAt && Boolean(data.consent);
 }
 
+function isoDate(value: unknown): string {
+  const date = value instanceof Date ? value
+    : typeof (value as { toDate?: unknown })?.toDate === 'function' ? (value as { toDate: () => Date }).toDate()
+      : null;
+  return date ? date.toISOString() : '';
+}
+
 /** One CSV row for the email provider; null for unsubscribed leads. Legacy leads (no consent) only get the re-confirm email. */
 export function exportRow(id: string, data: Record<string, unknown>): ExportRow | null {
   if (typeof data.email !== 'string' || data.unsubscribedAt || typeof data.unsubscribeToken !== 'string') return null;
@@ -77,6 +86,7 @@ export function exportRow(id: string, data: Record<string, unknown>): ExportRow 
     consent_version: consent?.version ?? '',
     confirmed: data.confirmedAt ? 'yes' : 'no',
     needs_reconfirm: consent ? 'no' : 'yes',
+    resubscribed_at: isoDate(data.resubscribedAt),
     confirm_url: preferenceUrl(id, data.unsubscribeToken, 'confirm'),
     unsubscribe_url: preferenceUrl(id, data.unsubscribeToken, 'unsubscribe'),
   };

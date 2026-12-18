@@ -4,7 +4,7 @@ A short checklist of rules to remember before and after launch. The details live
 
 ## Who we are
 
-- **Controller:** Liron David, an Israeli sole proprietor (עוסק) with no registered trade name; contact privacy@kidocoach.app, Gai 5, Be'er Ya'akov, Israel. "Kidocoach" is the brand.
+- **Controller:** Liron David, an Israeli sole proprietor (עוסק) legal business name TipYourTone (also the current Paddle seller name); contact privacy@kidocoach.app, Kibbutz Yiron, Israel. "Kidocoach" is the brand.
 - The privacy policy must name the owner (full name) plus a contact email. Marketing emails to US addresses must also include a postal address (CAN-SPAM).
 - Payments: Paddle is merchant of record on the web (it handles VAT and sales tax). Apple and Google handle tax for in-app purchases. Neither covers GDPR duties.
 
@@ -57,7 +57,7 @@ Fill these in exactly; update them in the same change as any new data field or S
 3. **No third-party requests before consent on the website.** Self-host fonts, images and scripts. Firebase and Paddle calls needed to run the service are fine.
 4. **The parent is the user.** Kids never see purchases, sign-in, outside links or settings without the parental gate (PIN or math question).
 5. **AI runs on the server only.** Only the child's first name goes to Gemini TTS, to make the greeting. No API keys in the app.
-6. **Retention must match the privacy policy:** account data until deletion; greetings 1 year without use (TTL); GA 2 months (aggregated reports are unaffected); BigQuery GA export 26 months; `paddle_events` 90 days; unsubscribed emails keep only a hash.
+6. **Retention must match the privacy policy:** account data until deletion; greetings 1 year without use (TTL); GA 2 months (aggregated reports are unaffected); BigQuery GA export 3 months (92 days); `paddle_events` 90 days; unsubscribed emails keep only a hash.
 7. **Account deletion actually deletes** the Firestore user data, Auth account, attribution, RevenueCat customer and website analytics (GA4 + BigQuery, ~5 days later), and cancels the Paddle subscription. Commission and payment records stay for accounting.
 
 ## After launch (recurring)

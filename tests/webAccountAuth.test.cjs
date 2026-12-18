@@ -149,6 +149,10 @@ function profileHarness() {
     './ui': { Button: 'button', Card: 'section', Field: 'label', Notice: 'p' },
     '../services/analytics': { trackEvent() {}, setAnalyticsUserProperties() {} },
     '../services/referral': { readReferral: () => null },
+    '../services/earlyAccess': {
+      launchEmailConsentText: (email) => `Email ${email} about the launch.`,
+      subscribeAfterSignUp: () => Promise.resolve(true),
+    },
     '../services/accountAuth': {
       getAuthErrorMessage: harness().service.getAuthErrorMessage,
       signInWithProvider: () => { providerCalls++; return pending; },

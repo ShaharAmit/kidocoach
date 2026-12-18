@@ -94,7 +94,7 @@ const PRERENDERED_ROUTES: PrerenderedRoute[] = [
           </section>
           <section>
             <h2>6. Contact Us</h2>
-            <p>Kidocoach is run by Liron David, a sole proprietor in Israel, who is responsible for your information (the "controller"). If you have any questions about this policy, you can reach us at privacy@kidocoach.app, or write to Liron David (Kidocoach), Gai 5, Be'er Ya'akov, Israel.</p>
+            <p>Kidocoach is run by Liron David (TipYourTone), a sole proprietor in Kibbutz Yiron, Israel, who is responsible for your information (the "controller"). If you have any questions about this policy, email us at privacy@kidocoach.app.</p>
           </section>
         </article>
       </main>`,

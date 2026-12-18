@@ -126,6 +126,7 @@ GA revenue is indicative (list price, before tax/discount, consented visitors on
 | `early_access_modal_open` | Early-access modal opened | `source` |
 | `early_access_modal_close` | Modal closed | — |
 | `early_access_submit_attempt` / `_success` / `_exists` / `_error` / `_invalid_email` | Early-access form outcomes | — (the email is never sent) |
+| `launch_emails_opt_in` / `launch_emails_opt_out` | Launch-email checkbox on `/profile` or the sign-in card ticked / unticked (saved) | — |
 
 ### User properties (stick to the user on every later event)
 
@@ -233,7 +234,7 @@ FROM `kids-routine-coach-app.analytics_539565663.events_*`;
 
 - [x] GA4 Admin → Account settings: accept the **Data Processing Terms** (2026-11-27) (GDPR) and fill in DPO / EU representative contacts if applicable.
 - [x] Data collection: **Google signals OFF**; *Granular location and device data* OFF for EU regions (or all). Verified 2026-11-27.
-- [x] Data retention: **2 months** (data minimisation; limits only Explorations, standard aggregated reports keep history; long-range funnels come from BigQuery, 26 months). Verified 2026-11-27.
+- [x] Data retention: **2 months** (data minimisation; limits only Explorations, standard aggregated reports keep history; BigQuery keeps raw events for funnels and joins, 3 months). Verified 2026-11-27.
 - [x] Data sharing settings: turn off everything except "Technical support". Verified 2026-11-27.
 - [x] Do **not** link Google Ads / ad platforms (verified none, 2026-11-27).
 - [x] Register the custom dimensions in §3 (16 registered 2026-11-28): add `855034430252-compute@developer.gserviceaccount.com` (Cloud Functions runtime) as **Editor** in GA4 Admin → Property access management, then run `scripts/ga4-custom-dimensions.sh`. (GA4 Editor granted 2026-11-28; `processAnalyticsDeletions` deployed the same day.)
@@ -277,9 +278,12 @@ BigQuery, Paddle and RevenueCat are all US-based. Our safeguards:
 
 ## 6. Email collection (early access / pre-registration)
 
+> Planned: two-way sync with Brevo so the website and the emails share one list with no CSVs. See
+> `docs/EMAIL_MARKETING_BREVO.md`.
+
 **Stored:** Firestore `early_access/{sha256(email)}` (server-only) = `email`, `emailLower`, `emailHash`,
 `source`, `createdAt`, `unsubscribeToken` (random, for the links in emails), `consent {version, purpose:
-'launch_updates', method: 'signup_form'|'email_link', grantedAt}`, and optionally `confirmedAt`,
+'launch_updates', method: 'signup_form'|'email_link'|'profile_checkbox', grantedAt}`, and optionally `confirmedAt`,
 `resubscribedAt`, `unsubscribedAt`. Code: `functions/src/earlyAccess.ts` (callables) and
 `functions/src/earlyAccessModel.ts` (rules, tested in `tests/earlyAccess.test.cjs`). The email is
 **never** sent to analytics; `early_access_*` events carry nothing about the person.
@@ -295,6 +299,7 @@ Privacy Policy"*. If you change it, bump `EARLY_ACCESS_CONSENT_VERSION` in
 | (none) | Form without a consent line ("Enter your email to lock in early access updates and the launch-rate offer.") | before 2026-10-31 |
 | `early_access_v1` | Form text above | 2026-10-31 (after the functions deploy) |
 | `early_access_confirm_v1` | `/email-preferences?action=confirm`: "Yes, KidoCoach may email me launch updates and the launch-rate offer. I can unsubscribe anytime with the link in every email." | 2026-10-31 |
+| `profile_opt_in_v1` | Checkbox (starts unticked) for signed-in parents on `/profile` (`website/src/components/LaunchEmailOptIn.tsx`) and on the sign-in / "Create an account" card (`SignInCard.tsx`, shown in both modes because Google/Apple "Sign in" also creates new accounts; saved after any successful email/password, Google or Apple sign-in while ticked; unticked records nothing), callable `accountLaunchEmails`, consent `method: 'profile_checkbox'`, same wording (`launchEmailConsentText`): "Yes, KidoCoach may email me launch updates and the Founder's Pass offer at {email}. I can untick this or unsubscribe with the link in every email anytime." Unticking writes the same suppression record as the email link. Creating an account alone is **not** consent to these emails. | 2026-12-18 |
 | `email_confirm` | Fallback stored if a confirm request arrives without a known version | — |
 
 ### How it works
@@ -314,7 +319,7 @@ Privacy Policy"*. If you change it, bump `EARLY_ACCESS_CONSENT_VERSION` in
 - **Admin** (`cd functions && npm run early-access -- …`, `functions/scripts/early-access-admin.js`):
   - `stats`: totals, mailable, confirmed, needs re-confirm, unsubscribed.
   - `export --csv leads.csv`: mailable leads (consented, not unsubscribed) with `confirm_url` and
-    `unsubscribe_url` columns for the email provider. Adds missing tokens and migrates pre-hash docs.
+    `unsubscribe_url` columns for the email provider, plus `resubscribed_at` (set when someone who unsubscribed opted in again: unblock them in the provider, which keeps unsubscribed contacts blocked on re-import). Adds missing tokens and migrates pre-hash docs.
   - `export-reconfirm --csv old.csv`: leads from before the notice. Send them **one** re-confirm email only.
   - `unsubscribe <email>`: opt-outs that arrive by reply or from the email provider's own unsubscribe list.
   - `purge-unconfirmed --before YYYY-MM-DD [--yes]`: deletes legacy leads that never re-confirmed (dry run without `--yes`).
@@ -339,7 +344,7 @@ Privacy Policy"*. If you change it, bump `EARLY_ACCESS_CONSENT_VERSION` in
    `purge-unconfirmed --before <date ~30 days after sending> --yes`.
 4. **Launch emails:** `npm run early-access -- export --csv leads.csv` right before each send (it skips
    new unsubscribes). Footer of every email (sender identity + postal address, required by CAN-SPAM, Israel §30A
-   and the Australian Spam Act): "KidoCoach · Liron David · Gai 5, Be'er Ya'akov, Israel ·
+   and the Australian Spam Act): "KidoCoach · Liron David · Kibbutz Yiron, Israel ·
    privacy@kidocoach.app · [Unsubscribe]({unsubscribe_url})". Also set the `List-Unsubscribe` header.
 5. Opt-outs in the provider (its own unsubscribe link, replies, complaints): run `unsubscribe <email>`
    within 5 business days, the strictest deadline (Australia).
@@ -417,8 +422,8 @@ of data, or a very large launch, to leave the free tier. Queries over a few GB a
 3. Always filter by date in queries (`WHERE _TABLE_SUFFIX BETWEEN '20261101' AND '20261130'`) and
    avoid `SELECT *` on `events_*`.
 4. Start with the **daily** export; turn on streaming only if dashboards must be same-day.
-5. ✅ Retention: dataset `analytics_539565663` default table expiration **26 months** (set 2026-11-11, and on
-   the existing tables), matching the privacy policy. Change both together.
+5. ✅ Retention: dataset `analytics_539565663` default table expiration **3 months (92 days)** (set 2026-12-18, also on
+   every existing table: the dataset default applies only to new tables), matching the privacy policy. Change both together.
 5. Pick the dataset region once; it can't be changed later. We chose **`us`** (BigQuery multi-region) to match
    Firestore (`us-central1`), because BigQuery can't join tables across locations. GA4 already processes EU data
    in the US, and the export holds no names or emails, so EU storage adds little (see §5 *International transfers*).

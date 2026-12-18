@@ -531,6 +531,23 @@ summary:focus-visible {
   opacity: 0.65;
 }
 
+.field--invalid input,
+.field--invalid input:focus {
+  border-color: #b3261e;
+  background: var(--danger-soft);
+}
+
+.field--invalid input:focus {
+  box-shadow: 0 0 0 3px rgba(179, 38, 30, 0.2);
+}
+
+.field-error {
+  color: #b3261e;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
 .field-hint {
   color: var(--ink-2);
   font-size: 13px;

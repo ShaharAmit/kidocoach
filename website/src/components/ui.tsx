@@ -49,12 +49,15 @@ export function Notice({ tone = 'info', className, ...rest }: { tone?: NoticeTon
 }
 
 /** Label above its control, with an optional hint below. */
-export function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+export function Field({ label, hint, error, children }: {
+  label: ReactNode; hint?: ReactNode; error?: ReactNode; children: ReactNode;
+}) {
   return (
-    <label className="field">
+    <label className={`field${error ? ' field--invalid' : ''}`}>
       <span>{label}</span>
       {children}
-      {hint ? <span className="field-hint">{hint}</span> : null}
+      {error ? <span className="field-error" role="alert">{error}</span>
+        : hint ? <span className="field-hint">{hint}</span> : null}
     </label>
   );
 }

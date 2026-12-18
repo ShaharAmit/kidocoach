@@ -1,7 +1,7 @@
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import {
-  LEAD_PURPOSE, isValidLeadEmail, leadId, newUnsubscribeToken, normalizeLeadEmail, tokensMatch,
+  LEAD_PURPOSE, isMailable, isValidLeadEmail, leadId, newUnsubscribeToken, normalizeLeadEmail, tokensMatch,
   validConsentVersion, validPreferenceRequest, type PreferenceStatus,
 } from './earlyAccessModel';
 
@@ -30,7 +30,7 @@ function leads() {
 }
 
 function formConsent(version: string) {
-  return { version, purpose: LEAD_PURPOSE, method: 'signup_form', grantedAt: FieldValue.serverTimestamp() };
+  return { version, purpose: LEAD_PURPOSE, method: 'signup_form' as string, grantedAt: FieldValue.serverTimestamp() };
 }
 
 /**
@@ -46,51 +46,109 @@ export const submitEarlyAccessLead = onCall(
     }
     const consentVersion = request.data?.consentVersion;
     const consent = validConsentVersion(consentVersion) ? formConsent(consentVersion) : null;
-    const leadRef = leads().doc(leadId(email));
-    const legacyLeadRef = leads().doc(email);
+    return { status: await addLead(email, consent) };
+  },
+);
 
-    const status = await getFirestore().runTransaction(async (transaction) => {
-      const [leadDoc, legacyLeadDoc] = await Promise.all([transaction.get(leadRef), transaction.get(legacyLeadRef)]);
-      const fields = { email, emailLower: email, emailHash: leadRef.id };
+/** Stores a lead; a fresh consent re-subscribes an address that unsubscribed or had no consent record. */
+async function addLead(email: string, consent: ReturnType<typeof formConsent> | null): Promise<'created' | 'exists'> {
+  const leadRef = leads().doc(leadId(email));
+  const legacyLeadRef = leads().doc(email);
 
-      if (leadDoc.exists) {
-        const data = leadDoc.data() ?? {};
-        if (consent && (!data.consent || data.unsubscribedAt || !data.email)) {
-          transaction.update(leadRef, {
-            ...fields,
-            consent,
-            unsubscribedAt: FieldValue.delete(),
-            unsubscribeToken: typeof data.unsubscribeToken === 'string' ? data.unsubscribeToken : newUnsubscribeToken(),
-            resubscribedAt: FieldValue.serverTimestamp(),
-          });
-        }
-        return 'exists' as const;
-      }
+  return getFirestore().runTransaction(async (transaction) => {
+    const [leadDoc, legacyLeadDoc] = await Promise.all([transaction.get(leadRef), transaction.get(legacyLeadRef)]);
+    const fields = { email, emailLower: email, emailHash: leadRef.id };
 
-      if (legacyLeadDoc.exists) {
-        transaction.create(leadRef, {
-          ...(legacyLeadDoc.data() ?? {}),
+    if (leadDoc.exists) {
+      const data = leadDoc.data() ?? {};
+      if (consent && (!data.consent || data.unsubscribedAt || !data.email)) {
+        transaction.update(leadRef, {
           ...fields,
-          source: SOURCE,
-          unsubscribeToken: newUnsubscribeToken(),
-          migratedAt: FieldValue.serverTimestamp(),
-          ...(consent ? { consent } : {}),
+          consent,
+          unsubscribedAt: FieldValue.delete(),
+          unsubscribeToken: typeof data.unsubscribeToken === 'string' ? data.unsubscribeToken : newUnsubscribeToken(),
+          resubscribedAt: FieldValue.serverTimestamp(),
         });
-        transaction.delete(legacyLeadRef);
-        return 'exists' as const;
       }
+      return 'exists' as const;
+    }
 
+    if (legacyLeadDoc.exists) {
       transaction.create(leadRef, {
+        ...(legacyLeadDoc.data() ?? {}),
         ...fields,
         source: SOURCE,
-        createdAt: FieldValue.serverTimestamp(),
         unsubscribeToken: newUnsubscribeToken(),
+        migratedAt: FieldValue.serverTimestamp(),
         ...(consent ? { consent } : {}),
       });
-      return 'created' as const;
-    });
+      transaction.delete(legacyLeadRef);
+      return 'exists' as const;
+    }
 
-    return { status };
+    transaction.create(leadRef, {
+      ...fields,
+      source: SOURCE,
+      createdAt: FieldValue.serverTimestamp(),
+      unsubscribeToken: newUnsubscribeToken(),
+      ...(consent ? { consent } : {}),
+    });
+    return 'created' as const;
+  });
+}
+
+/**
+ * Deletes the address from the list and keeps only the hash as a suppression record (same as the email
+ * link). No-op when the address isn't on the list. Also used by account deletion.
+ */
+export async function suppressLead(rawEmail: unknown): Promise<void> {
+  const email = normalizeLeadEmail(rawEmail);
+  if (!email) return;
+  const leadRef = leads().doc(leadId(email));
+  await getFirestore().runTransaction(async (transaction) => {
+    const data = (await transaction.get(leadRef)).data();
+    if (!data || data.unsubscribedAt) return;
+    transaction.set(leadRef, {
+      emailHash: leadRef.id,
+      unsubscribeToken: typeof data.unsubscribeToken === 'string' ? data.unsubscribeToken : newUnsubscribeToken(),
+      unsubscribedAt: FieldValue.serverTimestamp(),
+    });
+  });
+}
+
+const PROFILE_OPT_IN_VERSION = 'profile_opt_in_v1';
+
+interface AccountLaunchEmailsRequest {
+  action: 'get' | 'subscribe' | 'unsubscribe';
+}
+
+/**
+ * The launch-email checkbox on /profile, for the signed-in account's own email. Reads and writes the same
+ * `early_access` list as the form and the email links, so every opt-out path ends in one suppression record.
+ */
+export const accountLaunchEmails = onCall(
+  { cors: true },
+  async (request: CallableRequest<AccountLaunchEmailsRequest>): Promise<{ subscribed: boolean }> => {
+    const email = normalizeLeadEmail(request.auth?.token.email);
+    if (!request.auth || !email || !isValidLeadEmail(email)) {
+      throw new HttpsError('failed-precondition', 'Sign in with an email address first.');
+    }
+    const action = request.data?.action;
+    if (action !== 'get' && action !== 'subscribe' && action !== 'unsubscribe') {
+      throw new HttpsError('invalid-argument', 'Unknown action.');
+    }
+    const leadRef = leads().doc(leadId(email));
+
+    if (action === 'subscribe') {
+      await addLead(email, { ...formConsent(PROFILE_OPT_IN_VERSION), method: 'profile_checkbox' });
+      return { subscribed: true };
+    }
+    if (action === 'unsubscribe') {
+      await suppressLead(email);
+      return { subscribed: false };
+    }
+    const data = (await leadRef.get()).data();
+    return { subscribed: Boolean(data && isMailable(data)) };
   },
 );
 

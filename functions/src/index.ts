@@ -52,7 +52,8 @@ import {
 } from './audioCacheModel';
 import { queueAnalyticsDeletion } from './analyticsDeletion';
 import { PRAISE_CLIP_COUNT, buildPraiseAudioKey, hasPraisePhrases, praiseText } from './praiseModel';
-export { submitEarlyAccessLead, updateEarlyAccessPreference } from './earlyAccess';
+import { suppressLead } from './earlyAccess';
+export { accountLaunchEmails, submitEarlyAccessLead, updateEarlyAccessPreference } from './earlyAccess';
 
 const db = getFirestore();
 const projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
@@ -868,6 +869,7 @@ export const deleteAccount = onCall(
     await deleteRevenueCatCustomer(uid);
     await deleteAffiliateAttribution(uid);
     await queueAnalyticsDeletion(uid);
+    await suppressLead(request.auth?.token.email);
     await db.recursiveDelete(db.collection('users').doc(uid));
     await appleTokenRef.delete();
 
