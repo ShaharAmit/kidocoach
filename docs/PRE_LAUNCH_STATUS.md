@@ -29,6 +29,8 @@ Checked on **2026-12-12** by going through `docs/`, `README.md` and `website/REA
 
 - [ ] **Store badges → real store links** once the apps are public. Today both badges open the Early Access sign-up (`floating-store-links` in `website/src/pages/Home.tsx`). Make them `<a href>` links to the App Store (`id6774532766`) and Google Play (`com.kidocoach.app`), check `public_site/config.appStoreUrl` / `playStoreUrl`, and add both URLs to `sameAs` in the Organization JSON-LD in `website/index.html`. Optional: `<meta name="apple-itunes-app" content="app-id=6774532766">` for Safari's install banner.
 - [ ] **Website translations (Spanish, Hebrew)**: per-language prerendered pages (`PRERENDERED_ROUTES` in `website/vite.config.ts`) with `hreflang` alternates, sitemap entries, and `lang`/`dir="rtl"` for Hebrew. Then drop "the website is in English" from `llms.txt`.
+- [ ] **Google Search Console** (domain property `kidocoach.app`, DNS-verified): submit `https://kidocoach.app/sitemap.xml` and request indexing for the guide pages. Optionally import the site into Bing Webmaster Tools from GSC for reports.
+- [ ] **Re-ping search engines after content changes**: IndexNow (Bing, Yandex, Naver, Seznam) uses the public key `INDEXNOW_KEY` in `website/vite.config.ts`, served at `/<key>.txt`. After a deploy, POST the changed URLs to `https://api.indexnow.org/indexnow` with `{host, key, keyLocation, urlList}`. First submitted 2026-12-18.
 
 ### Not blocking
 

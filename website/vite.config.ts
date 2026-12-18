@@ -2,8 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { GUIDE_FAQS, type GuideFaq, type GuideVariant } from './src/content/guideFaqs';
 
 const SITE_URL = 'https://kidocoach.app';
+// Public IndexNow key (Bing, Yandex, Naver, Seznam). It must be served at /<key>.txt.
+const INDEXNOW_KEY = 'c19e05475e55128f5fb9d2e68a194ce4';
 const INDEXED_ROUTES = [
   '/',
   '/morning-routine-for-kids',
@@ -19,6 +22,7 @@ type PrerenderedRoute = {
   title: string;
   description: string;
   bodyHtml: string;
+  guide?: GuideVariant;
 };
 
 const PRERENDERED_ROUTES: PrerenderedRoute[] = [
@@ -101,6 +105,7 @@ const PRERENDERED_ROUTES: PrerenderedRoute[] = [
   },
   {
     path: '/morning-routine-for-kids',
+    guide: 'morning',
     fileName: 'morning-routine-for-kids/index.html',
     title: 'Morning Routine App for Kids (Ages 2–12) | Kidocoach',
     description:
@@ -121,6 +126,7 @@ const PRERENDERED_ROUTES: PrerenderedRoute[] = [
   },
   {
     path: '/bedtime-routine-for-kids',
+    guide: 'bedtime',
     fileName: 'bedtime-routine-for-kids/index.html',
     title: 'Bedtime Routine App for Kids & Calm Evenings | Kidocoach',
     description:
@@ -141,6 +147,7 @@ const PRERENDERED_ROUTES: PrerenderedRoute[] = [
   },
   {
     path: '/visual-routine-schedule-for-kids',
+    guide: 'visual',
     fileName: 'visual-routine-schedule-for-kids/index.html',
     title: 'Visual Routine Schedule & Step-by-Step Timer for Kids | Kidocoach',
     description:
@@ -225,11 +232,46 @@ Plans start at $49.99 per year or $24.99 every 3 months (US prices; local prices
 KidoCoach does not sell, rent, or trade parent email addresses or family data. Analytics are strictly opt-in (and respect Global Privacy Control signals), and analytics never record a child's name, birth date, or gender. Web payments are processed securely by Paddle as merchant of record.
 `;
 
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function faqHtml(faqs: GuideFaq[]): string {
+  const items = faqs
+    .map((f) => `\n          <h3>${escapeHtml(f.q)}</h3>\n          <p>${escapeHtml(f.a)}</p>`)
+    .join('');
+  return `\n        <section>\n          <h2>Parents Also Ask</h2>${items}\n        </section>`;
+}
+
+// The home graph's FAQPage only matches the home page's visible FAQ, so other pages get
+// their own FAQPage (guides) or none (legal pages).
+function routeJsonLd(json: string, route: PrerenderedRoute, canonicalUrl: string): string {
+  const data = JSON.parse(json) as { '@graph': Array<Record<string, unknown>> };
+  data['@graph'] = data['@graph'].filter((node) => node['@type'] !== 'FAQPage');
+  if (route.guide) {
+    data['@graph'].push({
+      '@type': 'FAQPage',
+      '@id': `${canonicalUrl}#faq`,
+      mainEntity: GUIDE_FAQS[route.guide].map((f) => ({
+        '@type': 'Question',
+        name: f.q,
+        acceptedAnswer: { '@type': 'Answer', text: f.a },
+      })),
+    });
+  }
+  return JSON.stringify(data, null, 2).replace(/</g, '\\u003c');
+}
+
 function buildRouteHtml(baseHtml: string, route: PrerenderedRoute): string {
   const canonicalUrl = `${SITE_URL}${route.path}`;
   return baseHtml
     // The home videos aren't on the guide pages, so their VideoObjects don't belong there.
     .replace(/\s*<script type="application\/ld\+json" id="ld-home-videos">[\s\S]*?<\/script>/, '')
+    .replace(
+      /(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/,
+      (_match, open: string, json: string, close: string) =>
+        `${open}\n${routeJsonLd(json, route, canonicalUrl)}\n    ${close}`
+    )
     .replace(/\s*<link rel="preload"[^>]*data-home-only[^>]*>/g, '')
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${route.title}</title>`)
     .replace(
@@ -262,7 +304,12 @@ function buildRouteHtml(baseHtml: string, route: PrerenderedRoute): string {
     )
     .replace(
       /<div id="root">[\s\S]*?<\/div>/,
-      `<div id="root">${route.bodyHtml}\n    </div>`
+      () => {
+        const body = route.guide
+          ? route.bodyHtml.replace(/\n\s*<\/main>\s*$/, `${faqHtml(GUIDE_FAQS[route.guide])}\n      </main>`)
+          : route.bodyHtml;
+        return `<div id="root">${body}\n    </div>`;
+      }
     );
 }
 
@@ -341,6 +388,13 @@ function createSeoFilesPlugin(): Plugin {
         fileName: 'robots.txt',
         source: robots,
       });
+
+      this.emitFile({
+        type: 'asset',
+        fileName: `${INDEXNOW_KEY}.txt`,
+        source: INDEXNOW_KEY,
+      });
+
 
       this.emitFile({
         type: 'asset',
