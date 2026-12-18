@@ -37,7 +37,7 @@ export default function SiteHeader() {
   return (
     <header className="site-header">
       <Link to="/" className="brand-lockup" aria-label="KidoCoach home">
-        <img className="brand-mark" src="/logo.png?v=9e729603" alt="" aria-hidden="true" />
+        <img className="brand-mark" src="/logo-96.png?v=9e729603" width="40" height="40" alt="" aria-hidden="true" />
         <span className="brand-name">KidoCoach</span>
       </Link>
 

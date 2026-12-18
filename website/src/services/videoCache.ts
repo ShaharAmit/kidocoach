@@ -5,91 +5,32 @@ export type CachedVideoSource = {
   release?: () => void;
 };
 
-function canUseCacheApi(): boolean {
-  return typeof window !== 'undefined' && typeof window.caches !== 'undefined';
-}
+let legacyCachePurged = false;
 
 /**
- * Firebase Storage download URLs contain a rotating ?alt=media&token=... suffix.
- * Strip it so the cache key stays stable across token refreshes.
+ * Earlier builds copied the whole welcome video into the Cache API on every first visit (an extra
+ * ~4 MB download on mobile). Hosting already serves media with `max-age=86400`, so the browser's
+ * HTTP cache covers return visits; drop the old copy once.
  */
-function getStableCacheKey(url: string): string {
-  const tokenIdx = url.indexOf('?alt=media');
-  if (tokenIdx !== -1) return url.substring(0, tokenIdx);
-  // Also strip any generic query string for other CDN URLs
-  const qIdx = url.indexOf('?');
-  if (qIdx !== -1) return url.substring(0, qIdx);
-  return url;
+function purgeLegacyCache(): void {
+  if (legacyCachePurged || typeof window === 'undefined' || typeof window.caches === 'undefined') return;
+  legacyCachePurged = true;
+  void window.caches.delete(VIDEO_CACHE_NAME).catch(() => undefined);
 }
 
-/**
- * Fetch an image URL into the Cache API and return a blob URL.
- * Reuses the same cache bucket as video so both are pre-warmed in parallel.
- * Falls back to the raw URL on any error so the <img> can still load.
- */
+/** Images stream from the network and use the browser's HTTP cache. */
 export async function getCachedImageSource(url: string): Promise<CachedVideoSource> {
-  return getCachedSource(url);
-}
-
-const warmingKeys = new Set<string>();
-
-/** Downloads `url` into the cache after the page is interactive, for instant return visits. */
-function warmCacheInBackground(cache: Cache, cacheRequest: Request, url: string): void {
-  const key = cacheRequest.url;
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  if (connection?.saveData || /(^|-)2g|3g/.test(connection?.effectiveType ?? '')) return;
-  if (warmingKeys.has(key)) return;
-  warmingKeys.add(key);
-  const run = async () => {
-    try {
-      const response = await fetch(new Request(url, { mode: 'cors', credentials: 'omit' }));
-      if (response.ok) await cache.put(cacheRequest, response);
-    } catch {
-      // Next visit streams again and retries.
-    } finally {
-      warmingKeys.delete(key);
-    }
-  };
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(() => void run(), { timeout: 4000 });
-  } else {
-    setTimeout(() => void run(), 1500);
-  }
+  purgeLegacyCache();
+  return { src: url };
 }
 
 /**
- * Cache hit → blob URL (instant, works offline). Cache miss → the network URL right away, so a
- * first visit streams (range requests) instead of waiting for the whole file, while the file is
- * cached in the background for the next visit.
+ * Videos stream from the network (range requests), so nothing is downloaded until the visitor
+ * plays them; the browser's HTTP cache serves return visits.
  */
-async function getCachedSource(url: string): Promise<CachedVideoSource> {
-  if (!url) return { src: '' };
-  if (!canUseCacheApi()) return { src: url };
-
-  try {
-    const cache = await window.caches.open(VIDEO_CACHE_NAME);
-    const cacheRequest = new Request(getStableCacheKey(url));
-    const response = await cache.match(cacheRequest);
-    if (!response || !response.ok) {
-      warmCacheInBackground(cache, cacheRequest, url);
-      return { src: url };
-    }
-
-    const blob = await response.blob();
-    if (!blob || blob.size === 0) {
-      await cache.delete(cacheRequest);
-      return { src: url };
-    }
-
-    const objectUrl = URL.createObjectURL(blob);
-    return { src: objectUrl, release: () => URL.revokeObjectURL(objectUrl) };
-  } catch {
-    return { src: url };
-  }
-}
-
 export async function getCachedVideoSource(url: string): Promise<CachedVideoSource> {
-  return getCachedSource(url);
+  purgeLegacyCache();
+  return { src: url };
 }
 
 const POSTER_LS_PREFIX = 'kidocoach:poster:v1:';

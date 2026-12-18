@@ -25,7 +25,7 @@ export default function PageShell({ width = 'narrow', mainClassName, children }:
       {bare ? (
         <header className="site-header">
           <div className="brand-lockup">
-            <img className="brand-mark" src="/logo.png?v=9e729603" alt="" aria-hidden="true" />
+            <img className="brand-mark" src="/logo-96.png?v=9e729603" width="40" height="40" alt="" aria-hidden="true" />
             <span className="brand-name">KidoCoach</span>
           </div>
         </header>

@@ -1,4 +1,4 @@
-import { GoogleAuthProvider, OAuthProvider, signInWithPopup } from 'firebase/auth';
+import { browserPopupRedirectResolver, GoogleAuthProvider, OAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from './firebase';
 
 export type SignInProvider = 'google' | 'apple';
@@ -7,12 +7,12 @@ export function signInWithProvider(provider: SignInProvider) {
   if (provider === 'google') {
     const google = new GoogleAuthProvider();
     google.setCustomParameters({ prompt: 'select_account' });
-    return signInWithPopup(auth, google);
+    return signInWithPopup(auth, google, browserPopupRedirectResolver);
   }
   const apple = new OAuthProvider('apple.com');
   apple.addScope('email');
   apple.addScope('name');
-  return signInWithPopup(auth, apple);
+  return signInWithPopup(auth, apple, browserPopupRedirectResolver);
 }
 
 export function getAuthErrorMessage(error: unknown): string | null {

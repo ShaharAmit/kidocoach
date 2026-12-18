@@ -171,6 +171,8 @@ const LLMS_TXT = `# KidoCoach (kidocoach.app)
 - **Category:** Kids Daily Routine App / Parenting & Family Habit Tracker (LifestyleApplication)
 - **Target Audience:** Parents and families with children ages 2 to 12 (including visual learners and kids who get easily distracted during daily transitions)
 - **Platforms:** iOS (iPhone, iPad), Android, and Web account & routine setup at https://kidocoach.app/profile
+- **App Languages:** English, Spanish and Hebrew (coach videos, personalized greetings, captions and app text; the website is in English)
+- **Family Plan:** Up to 4 children per parent account, each with their own routines, stars and reminders, on one subscription
 - **Website:** https://kidocoach.app/
 - **Support Contact:** admin@kidocoach.app
 - **Disclaimer:** KidoCoach is a consumer family habit-building and educational routine app, not a medical or clinical device.

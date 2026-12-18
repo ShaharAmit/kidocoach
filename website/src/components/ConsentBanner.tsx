@@ -20,7 +20,7 @@ export default function ConsentBanner() {
         parents find and use KidoCoach, and we remember which partner link brought you here so the
         partner can be credited if you join later. No advertising, and we never sell your data. You can
         change this anytime under &quot;Privacy choices&quot;.{' '}
-        <Link to="/privacy#analytics">Learn more</Link>
+        <Link to="/privacy#analytics">Read how we use analytics</Link>
       </p>
       <div className="consent-actions">
         <Button onClick={() => setAnalyticsConsent('denied')}>Reject</Button>

@@ -256,12 +256,13 @@ export default function HomePage() {
               src={currentVideoSrc}
               poster={!activeSample ? posterSrc || undefined : undefined}
               playsInline
-              preload="auto"
+              preload="metadata"
               controls={false}
               onEnded={() => (activeSample ? setActiveSample(null) : handleVideoEnded())}
               onPlay={() => { if (!activeSample) handleVideoPlay(); setIsPaused(false); }}
               onPause={() => setIsPaused(true)}
               onError={() => (activeSample ? setActiveSample(null) : handleVideoError())}
+              onLoadedMetadata={() => setIsVideoReady(true)}
               onLoadedData={() => setIsVideoReady(true)}
               onCanPlay={() => setIsVideoReady(true)}
             >
@@ -444,6 +445,19 @@ export default function HomePage() {
               <p>
                 The mobile app pre-downloads your child&apos;s routine videos and personalized voice
                 tracks so mornings run smoothly even without Wi-Fi.
+              </p>
+            </article>
+            <article className="benefit-card">
+              <h3>Up to 4 Children, One Plan</h3>
+              <p>
+                Each child gets their own routines, stars, and reminders under one parent account
+                and one subscription.
+              </p>
+            </article>
+            <article className="benefit-card">
+              <h3>English, Spanish &amp; Hebrew</h3>
+              <p>
+                The coach, personalized greetings, and captions speak your family&apos;s language.
               </p>
             </article>
             <article className="benefit-card">

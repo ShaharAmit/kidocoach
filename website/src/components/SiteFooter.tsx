@@ -5,7 +5,7 @@ export default function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="site-footer-brand">
-        <img className="brand-mark" src="/logo.png?v=9e729603" alt="" aria-hidden="true" />
+        <img className="brand-mark" src="/logo-96.png?v=9e729603" width="40" height="40" alt="" aria-hidden="true" />
         <span>KidoCoach — Daily Routine App for Kids</span>
       </div>
       <nav className="site-footer-links" aria-label="Footer navigation">
