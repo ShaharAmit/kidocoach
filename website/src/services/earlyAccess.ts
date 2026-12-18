@@ -1,5 +1,7 @@
-import { httpsCallable } from 'firebase/functions';
-import { functions } from './firebase';
+async function callable<Req, Res>(name: string) {
+  const [{ functions }, { httpsCallable }] = await Promise.all([import('./firebaseFunctions'), import('firebase/functions')]);
+  return httpsCallable<Req, Res>(functions, name, { timeout: 10_000 });
+}
 
 type SubmitEarlyAccessLeadResponse = {
   status: 'created' | 'exists';
@@ -11,15 +13,13 @@ type SubmitEarlyAccessLeadResponse = {
  */
 export const EARLY_ACCESS_CONSENT_VERSION = 'early_access_v1';
 
-const submitEarlyAccessLeadCallable = httpsCallable<
-  { email: string; consentVersion: string },
-  SubmitEarlyAccessLeadResponse
->(functions, 'submitEarlyAccessLead', { timeout: 10_000 });
-
 export async function submitEarlyAccessLead(email: string): Promise<SubmitEarlyAccessLeadResponse> {
   const normalizedEmail = email.trim().toLowerCase();
 
-  const result = await submitEarlyAccessLeadCallable({
+  const submit = await callable<{ email: string; consentVersion: string }, SubmitEarlyAccessLeadResponse>(
+    'submitEarlyAccessLead',
+  );
+  const result = await submit({
     email: normalizedEmail, consentVersion: EARLY_ACCESS_CONSENT_VERSION,
   });
   return result.data;
@@ -30,9 +30,8 @@ export async function submitEarlyAccessLead(email: string): Promise<SubmitEarlyA
  * as `profile_opt_in_v1`; unsubscribing leaves the same suppression record as the email link.
  */
 export async function accountLaunchEmails(action: 'get' | 'subscribe' | 'unsubscribe'): Promise<boolean> {
-  const result = await httpsCallable<{ action: string }, { subscribed: boolean }>(
-    functions, 'accountLaunchEmails', { timeout: 10_000 },
-  )({ action });
+  const call = await callable<{ action: string }, { subscribed: boolean }>('accountLaunchEmails');
+  const result = await call({ action });
   return result.data.subscribed;
 }
 
@@ -66,10 +65,11 @@ export const EARLY_ACCESS_CONFIRM_VERSION = 'early_access_confirm_v1';
 export async function updateEmailPreference(
   id: string, token: string, action: EmailPreferenceAction,
 ): Promise<EmailPreferenceStatus> {
-  const result = await httpsCallable<
+  const update = await callable<
     { id: string; token: string; action: EmailPreferenceAction; consentVersion: string },
     { status: EmailPreferenceStatus }
-  >(functions, 'updateEarlyAccessPreference', { timeout: 10_000 })({
+  >('updateEarlyAccessPreference');
+  const result = await update({
     id, token, action, consentVersion: EARLY_ACCESS_CONFIRM_VERSION,
   });
   return result.data.status;

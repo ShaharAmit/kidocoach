@@ -1,6 +1,19 @@
-import { doc, getDoc } from 'firebase/firestore';
-import { getDownloadURL, ref } from 'firebase/storage';
-import { db, storage } from './firebase';
+import { firebaseConfig } from './firebaseConfig';
+
+// The Firebase SDK is loaded on demand so it stays out of the first page load.
+async function readSiteConfigDoc(): Promise<Record<string, unknown> | undefined> {
+  // Firestore Lite: a one-off REST read, a fraction of the full SDK's size.
+  const [{ app }, { doc, getDoc, getFirestore }] = await Promise.all([
+    import('./firebaseApp'), import('firebase/firestore/lite'),
+  ]);
+  const snapshot = await getDoc(doc(getFirestore(app), 'public_site', 'config'));
+  return snapshot.data() as Record<string, unknown> | undefined;
+}
+
+async function storageDownloadUrl(objectPath: string): Promise<string> {
+  const [{ storage }, { getDownloadURL, ref }] = await Promise.all([import('./firebase'), import('firebase/storage')]);
+  return storageDownloadUrl(objectPath);
+}
 
 export type SampleClipConfig = {
   id: string;
@@ -109,13 +122,11 @@ export async function fetchSiteConfig(): Promise<SiteConfig> {
   const cached = readCachedConfig();
   if (cached) return { ...cached, sampleClips: cached.sampleClips ?? DEFAULT_SAMPLE_CLIPS };
 
-  const docRef = doc(db, 'public_site', 'config');
-  const snapshot = await getDoc(docRef);
-  if (!snapshot.exists()) {
+  const data = await readSiteConfigDoc();
+  if (!data) {
     return DEFAULT_CONFIG;
   }
 
-  const data = snapshot.data() as Record<string, unknown>;
   const config: SiteConfig = {
     welcomeVideoUrl: readString(data.welcomeVideoUrl, DEFAULT_CONFIG.welcomeVideoUrl),
     appStoreUrl: readString(data.appStoreUrl, DEFAULT_CONFIG.appStoreUrl),
@@ -133,8 +144,7 @@ export async function fetchSiteConfig(): Promise<SiteConfig> {
  */
 export async function fetchPartnerProgramOpen(): Promise<boolean> {
   try {
-    const snapshot = await getDoc(doc(db, 'public_site', 'config'));
-    return snapshot.data()?.partnerProgram === true;
+    return (await readSiteConfigDoc())?.partnerProgram === true;
   } catch {
     return false;
   }
@@ -162,7 +172,7 @@ function isPublicStoragePath(objectPath: string): boolean {
 }
 
 function publicStorageUrl(objectPath: string): string {
-  const bucket = storage.app.options.storageBucket;
+  const bucket = firebaseConfig.storageBucket;
   if (!bucket || !isPublicStoragePath(objectPath)) return '';
   return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(objectPath)}?alt=media`;
 }
@@ -214,7 +224,7 @@ export async function resolveWelcomeVideoUrl(rawValue: string): Promise<string> 
   }
 
   try {
-    const resolvedUrl = await getDownloadURL(ref(storage, objectPath));
+    const resolvedUrl = await storageDownloadUrl(objectPath);
     writeCachedResolvedVideoUrl(objectPath, resolvedUrl);
     return resolvedUrl;
   } catch {
@@ -245,7 +255,7 @@ export async function resolveStorageAssetUrl(rawValue: string): Promise<string> 
   }
 
   try {
-    return await getDownloadURL(ref(storage, objectPath));
+    return await storageDownloadUrl(objectPath);
   } catch {
     return '';
   }
@@ -315,7 +325,7 @@ export async function resolveWelcomePosterUrl(videoRawValue: string): Promise<st
   } catch { /* ignore */ }
 
   try {
-    const url = await getDownloadURL(ref(storage, objectPath));
+    const url = await storageDownloadUrl(objectPath);
     try { window.localStorage.setItem(cacheKey, url); } catch { /* quota */ }
     return url;
   } catch {
@@ -335,7 +345,7 @@ export async function resolveWelcomeCaptionUrl(videoRawValue: string): Promise<s
   if (publicUrl) return publicUrl;
 
   try {
-    return await getDownloadURL(ref(storage, objectPath));
+    return await storageDownloadUrl(objectPath);
   } catch {
     return '';
   }

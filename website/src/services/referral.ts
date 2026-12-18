@@ -1,5 +1,7 @@
-import { httpsCallable } from 'firebase/functions';
-import { functions } from './firebase';
+async function callable<Req, Res>(name: string) {
+  const [{ functions }, { httpsCallable }] = await Promise.all([import('./firebaseFunctions'), import('firebase/functions')]);
+  return httpsCallable<Req, Res>(functions, name);
+}
 
 const STORAGE_KEY = 'kidocoach_referral_v1';
 const CLICK_KEY = 'kidocoach_referral_click_v1';
@@ -113,7 +115,7 @@ export function trackReferralClick(search: string, now = Date.now()): void {
   if (saved === marker || memoryClick === marker) return;
   memoryClick = marker;
   if (storageAllowed) persist(CLICK_KEY, marker);
-  httpsCallable<{ code: string }, unknown>(functions, 'trackAffiliateClick')({ code })
+  callable<{ code: string }, unknown>('trackAffiliateClick').then((call) => call({ code }))
     .catch((error: unknown) => console.warn('[Referral] Click not counted:', error));
 }
 
@@ -133,9 +135,8 @@ function clearReferral(): void {
 export async function claimSavedReferral(now = Date.now()): Promise<ClaimStatus | null> {
   const referral = readReferral(now);
   if (!referral) return null;
-  const result = await httpsCallable<{ code: string }, { status: ClaimStatus }>(
-    functions, 'claimAffiliateReferral',
-  )({ code: referral.code });
+  const claim = await callable<{ code: string }, { status: ClaimStatus }>('claimAffiliateReferral');
+  const result = await claim({ code: referral.code });
   clearReferral();
   return result.data.status;
 }

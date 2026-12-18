@@ -4,6 +4,7 @@ import HomePage from './pages/Home';
 import TermsPage from './pages/Terms';
 import PrivacyPage from './pages/Privacy';
 import RoutineGuidePage from './pages/RoutineGuide';
+import NotFoundPage from './pages/NotFound';
 import { captureCampaign } from './services/campaign';
 import { captureReferral, readReferral, trackReferralClick } from './services/referral';
 import { trackEvent, trackPageView } from './services/analytics';
@@ -68,12 +69,23 @@ const ROUTE_META: Record<string, { title: string; description: string }> = {
   },
 };
 
+const INDEXABLE_ROBOTS = 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1';
+const NOT_FOUND_META = {
+  title: 'Page not found | Kidocoach',
+  description: ROUTE_META['/'].description,
+};
+
 function syncSeoForPath(pathname: string) {
   const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
   const canonicalUrl = normalizedPath === '/' ? SITE_URL : `${SITE_URL}${normalizedPath}`;
-  const meta = ROUTE_META[normalizedPath] ?? ROUTE_META['/'];
+  const meta = ROUTE_META[normalizedPath] ?? NOT_FOUND_META;
 
   document.title = meta.title;
+
+  const robots = document.querySelector('meta[name="robots"]');
+  if (robots) {
+    robots.setAttribute('content', meta === NOT_FOUND_META ? 'noindex' : INDEXABLE_ROBOTS);
+  }
 
   const canonical = document.querySelector('link[rel="canonical"]');
   if (canonical) {
@@ -183,7 +195,7 @@ export default function App() {
         <Route path="/email-preferences" element={<Suspense fallback={<Loading page />}><EmailPreferencesPage /></Suspense>} />
         <Route path="/affiliates" element={<LegacyAccountRedirect path="/partners" />} />
         <Route path="/subscribe" element={<LegacyAccountRedirect path="/profile" />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </>
   );

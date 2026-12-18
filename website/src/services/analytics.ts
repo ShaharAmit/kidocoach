@@ -83,7 +83,7 @@ function referrerOrigin(): string | undefined {
 }
 
 async function loadBackend(): Promise<Analytics | null> {
-  const [{ app }, sdk] = await Promise.all([import('./firebase'), import('firebase/analytics')]);
+  const [{ app }, sdk] = await Promise.all([import('./firebaseApp'), import('firebase/analytics')]);
   if (!MEASUREMENT_ID || !(await sdk.isSupported())) return null;
   // Analytics only: ads, ad personalization and Google signals stay off (no cross-site profiling).
   sdk.setConsent({

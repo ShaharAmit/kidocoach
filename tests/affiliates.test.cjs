@@ -591,9 +591,10 @@ test('website reads the public partner switch strictly and fails closed', async 
     }).outputText;
     const module = { exports: {} };
     new Function('require', 'module', 'exports', compiled)((id) => {
-      if (id === 'firebase/firestore') return { doc: (_db, ...segments) => segments.join('/'), getDoc };
+      if (id === 'firebase/firestore/lite') return { doc: (_db, ...segments) => segments.join('/'), getDoc, getFirestore: () => ({}) };
       if (id === 'firebase/storage') return {};
-      if (id === './firebase') return { db: {}, storage: {} };
+      if (id === './firebaseApp') return { app: {} };
+      if (id === './firebaseConfig') return { firebaseConfig: { storageBucket: '' } };
       throw new Error(id);
     }, module, module.exports);
     return module.exports;
@@ -618,7 +619,7 @@ test('website menu asks the server once per signed-in account and hides the link
   const module = { exports: {} };
   new Function('require', 'module', 'exports', compiled)((id) => {
     if (id === 'firebase/auth') return { onAuthStateChanged: (_auth, listener) => { authListener = listener; return () => {}; } };
-    if (id === './firebase') return { auth: {} };
+    if (id === './firebaseAuth') return { auth: {} };
     if (id === './partner') {
       return {
         loadPartnerAccess: async () => {
@@ -692,7 +693,7 @@ test('website keeps the first unexpired partner link and clears it once the serv
         return { data: reply };
       } };
     }
-    if (id === './firebase') return { functions: {} };
+    if (id === './firebaseFunctions') return { functions: {} };
     throw new Error(id);
   }, module, module.exports, storage);
   const referral = module.exports;
@@ -720,6 +721,7 @@ test('website keeps the first unexpired partner link and clears it once the serv
   referral.trackReferralClick('?ref=amy', T0 + 1000);
   referral.trackReferralClick('?coupon=SAVE', T0);
   referral.trackReferralClick('?ref=amy', T0 + DAY);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(calls.slice(2), [
     { name: 'trackAffiliateClick', data: { code: 'amy' } },
     { name: 'trackAffiliateClick', data: { code: 'amy' } },
@@ -741,7 +743,7 @@ test('browsing the site never loses or replaces the saved partner link', () => {
     const module = { exports: {} };
     new Function('require', 'module', 'exports', 'localStorage', compiled)((id) => {
       if (id === 'firebase/functions') return { httpsCallable: () => async () => ({ data: {} }) };
-      if (id === './firebase') return { functions: {} };
+      if (id === './firebaseFunctions') return { functions: {} };
       throw new Error(id);
     }, module, module.exports, localStorage);
     module.exports.setReferralStorageAllowed(true);
@@ -800,7 +802,7 @@ test('the partner link is saved on the device only with consent', async () => {
       if (id === 'firebase/functions') {
         return { httpsCallable: (_f, name) => async (data) => { calls.push({ name, data }); return { data: { status: 'claimed' } }; } };
       }
-      if (id === './firebase') return { functions: {} };
+      if (id === './firebaseFunctions') return { functions: {} };
       throw new Error(id);
     }, module, module.exports, storage);
     module.exports.setReferralStorageAllowed(allowed, T0);
@@ -812,6 +814,7 @@ test('the partner link is saved on the device only with consent', async () => {
   tab.captureReferral('?ref=jane', T0);
   tab.trackReferralClick('?ref=jane', T0);
   tab.trackReferralClick('?ref=jane', T0 + 1000);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(entries.size, 0, 'nothing stored before consent');
   assert.equal(tab.readReferral(T0).code, 'jane');
   assert.equal(calls.filter((c) => c.name === 'trackAffiliateClick').length, 1, 'click deduped in memory');

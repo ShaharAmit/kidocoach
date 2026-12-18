@@ -226,6 +226,7 @@ function buildRouteHtml(baseHtml: string, route: PrerenderedRoute): string {
   return baseHtml
     // The home videos aren't on the guide pages, so their VideoObjects don't belong there.
     .replace(/\s*<script type="application\/ld\+json" id="ld-home-videos">[\s\S]*?<\/script>/, '')
+    .replace(/\s*<link rel="preload"[^>]*data-home-only[^>]*>/g, '')
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${route.title}</title>`)
     .replace(
       /<meta\s+name="description"\s+content="[^"]*"\s*\/>/,
@@ -258,6 +259,19 @@ function buildRouteHtml(baseHtml: string, route: PrerenderedRoute): string {
     .replace(
       /<div id="root">[\s\S]*?<\/div>/,
       `<div id="root">${route.bodyHtml}\n    </div>`
+    );
+}
+
+function buildNotFoundHtml(baseHtml: string): string {
+  return baseHtml
+    .replace(/\s*<script type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/g, '')
+    .replace(/\s*<link\s+rel="canonical"\s+href="[^"]*"\s*\/>/, '')
+    .replace(/\s*<link rel="preload"[^>]*data-home-only[^>]*>/g, '')
+    .replace(/<meta\s+name="robots"\s+content="[^"]*"\s*\/>/, '<meta name="robots" content="noindex" />')
+    .replace(/<title>[\s\S]*?<\/title>/, '<title>Page not found | Kidocoach</title>')
+    .replace(
+      /<div id="root">[\s\S]*?<\/div>/,
+      '<div id="root"><main><h1>Page not found</h1><p><a href="/">Go to the Kidocoach home page</a></p></main>\n    </div>'
     );
 }
 
@@ -346,6 +360,8 @@ function createSeoFilesPlugin(): Plugin {
         fs.mkdirSync(path.dirname(targetPath), { recursive: true });
         fs.writeFileSync(targetPath, buildRouteHtml(baseHtml, route), 'utf8');
       }
+      // Firebase Hosting serves 404.html with a real 404 status for URLs that aren't pages or app routes.
+      fs.writeFileSync(path.join(outDir, '404.html'), buildNotFoundHtml(baseHtml), 'utf8');
     },
   };
 }

@@ -1,5 +1,5 @@
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from './firebase';
+import { auth } from './firebaseAuth';
 import { loadPartnerAccess, type PartnerAccess } from './partner';
 
 const accessByUid = new Map<string, PartnerAccess>();
