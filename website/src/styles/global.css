@@ -93,6 +93,8 @@ code {
 
 .page-main--narrow {
   max-width: 720px;
+  /* Account pages load their content after mount; keeping the footer below the fold avoids layout shift. */
+  min-height: 100svh;
 }
 
 .page-main--legal {
