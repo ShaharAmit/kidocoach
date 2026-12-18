@@ -15,15 +15,16 @@ export default function TermsPage() {
         <p className="meta">Kidocoach | Last updated: December 18, 2026</p>
 
         <p>
-          Welcome to Kidocoach! These terms cover our website, Early Access waitlist, and web subscriptions.
+          Welcome to Kidocoach! These terms cover the Kidocoach app, our website, the Early Access list, and subscriptions.
         </p>
 
         <section>
           <h2>1. The Service</h2>
           <p>
-            Kidocoach is currently in active development. By providing your email address, you are joining a
-            waitlist to receive updates and early access opportunities. This waitlist does not guarantee
-            immediate access to the final app, nor does it lock in specific features.
+            Kidocoach is a daily routine app for kids on iPhone, iPad and Android, with an
+            account and subscriptions you can manage on this website. We are preparing for our public
+            launch. Until then, you can join the Early Access list to receive launch updates and the
+            Founder&apos;s Pass offer. Joining the list does not create an account or a subscription.
           </p>
         </section>
 
@@ -41,8 +42,9 @@ export default function TermsPage() {
         <section>
           <h2>3. App Features and Pricing</h2>
           <p>
-            Preview features and unreleased designs may change before release. For a paid subscription,
-            the price and renewal terms disclosed at checkout apply.
+            Plans are $49.99 per year or $24.99 every 3 months (US prices; local prices and taxes may
+            vary). The price and renewal terms shown at checkout apply. We may add, change or remove
+            features over time.
           </p>
         </section>
 
@@ -143,8 +145,9 @@ export default function TermsPage() {
         <section>
           <h2>4. Disclaimer of Warranties</h2>
           <p>
-            Because the app is still in development, the Early Access waitlist is provided &quot;as is.&quot; We are
-            working hard to build a great experience, but we cannot guarantee specific launch dates.
+            The app, the website and the Early Access list are provided &quot;as is.&quot; We work hard to keep
+            Kidocoach reliable, but we cannot guarantee uninterrupted service or a specific launch date.
+            We will announce the launch by email to Early Access members.
           </p>
         </section>
 

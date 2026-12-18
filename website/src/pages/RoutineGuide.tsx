@@ -100,7 +100,7 @@ export default function RoutineGuidePage({ variant }: { variant: GuideVariant })
           <h1 className="hero-title">{content.title}</h1>
           <p className="hero-subtitle">{content.subtitle}</p>
           <div className="hero-cta-row">
-            <ButtonLink to="/profile" size="lg">Set Up Your Child&apos;s Routine</ButtonLink>
+            <ButtonLink to="/#early-access" size="lg">Join Early Access</ButtonLink>
             <ButtonLink to="/" size="lg" variant="secondary">Watch Welcome Video</ButtonLink>
           </div>
         </div>

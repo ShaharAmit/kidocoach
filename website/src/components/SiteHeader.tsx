@@ -43,7 +43,7 @@ export default function SiteHeader() {
 
       <div className="site-header-actions" ref={actionsRef}>
         {!HIDE_CTA.has(pathname) && (
-          <ButtonLink to="/profile" size="sm" className="site-header-cta">Get started</ButtonLink>
+          <ButtonLink to="/#early-access" size="sm" className="site-header-cta">Join Early Access</ButtonLink>
         )}
         <button
           className={`burger ${menuOpen ? 'open' : ''}`}

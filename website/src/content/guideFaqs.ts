@@ -31,7 +31,7 @@ export const GUIDE_FAQS: Record<GuideVariant, GuideFaq[]> = {
     },
     {
       q: 'Can my child try a routine preview right now?',
-      a: 'Yes—use the interactive routine preview below to test your child’s name and wake-up schedule, then save it in your parent profile.',
+      a: 'Yes—use the interactive routine preview below to test your child’s name and wake-up schedule. To get the full app at launch, join Early Access on the home page.',
     },
   ],
 };

@@ -170,7 +170,7 @@ export default function InteractiveRoutinePreview() {
       </div>
 
       <div className="preview-cta-footer">
-        <ButtonLink to="/profile" size="lg">Save {cleanName}&apos;s Routine in Your Profile →</ButtonLink>
+        <ButtonLink to="/#early-access" size="lg">Get {cleanName}&apos;s Routine at Launch: Join Early Access →</ButtonLink>
       </div>
     </section>
   );

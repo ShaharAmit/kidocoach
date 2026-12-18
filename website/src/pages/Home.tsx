@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useVisibility } from '../hooks/useVisibility';
 import { useWelcomeVideo } from '../hooks/useWelcomeVideo';
 import { trackEvent } from '../services/analytics';
@@ -7,7 +7,7 @@ import { submitEarlyAccessLead } from '../services/earlyAccess';
 import { DEFAULT_WELCOME_VIDEO_URL, SiteConfig, SampleClipConfig } from '../services/siteConfig';
 import InteractiveRoutinePreview, { SampleClipSwitcher } from '../components/InteractiveRoutinePreview';
 import PageShell from '../components/PageShell';
-import { Button, ButtonLink, Notice } from '../components/ui';
+import { Button, Notice } from '../components/ui';
 import '../styles/home.css';
 
 const FALLBACK: SiteConfig = {
@@ -111,10 +111,19 @@ export default function HomePage() {
     }
   }, [isVideoReady, hasStarted]);
 
-  function openSignupModal(source: 'ios_badge' | 'android_badge' | 'floating_button') {
+  function openSignupModal(source: 'ios_badge' | 'android_badge' | 'floating_button' | 'hero_button' | 'link') {
     setIsSignupOpen(true);
     trackEvent('early_access_modal_open', { source });
   }
+
+  // Early Access CTAs elsewhere link to /#early-access; the hash is cleared so the next click reopens it.
+  const { hash, search } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (hash !== '#early-access') return;
+    navigate({ search, hash: '' }, { replace: true });
+    openSignupModal('link');
+  }, [hash]);
 
   function closeSignupModal() {
     setIsSignupOpen(false);
@@ -224,7 +233,7 @@ export default function HomePage() {
             playful routine experience.
           </p>
           <div className="hero-cta-row">
-            <ButtonLink to="/profile" size="lg">Get started</ButtonLink>
+            <Button size="lg" onClick={() => openSignupModal('hero_button')}>Join Early Access</Button>
             <a href="#how-it-works" className="btn btn--secondary btn--lg">How it works</a>
           </div>
         </div>
@@ -517,9 +526,9 @@ export default function HomePage() {
             <details className="faq-item">
               <summary>How do I get started or join Early Access?</summary>
               <p>
-                You can create your parent account and configure your child&apos;s routine right now on
-                our <Link to="/profile">Profile &amp; Setup page</Link>, or click &quot;Early Access
-                Signup&quot; to reserve your Founder&apos;s Pass and receive launch updates.
+                We&apos;re preparing for our public launch. Click &quot;Join Early Access&quot; and enter
+                your email to reserve your Founder&apos;s Pass. We&apos;ll email you launch updates and
+                let you know as soon as you can download the app and set up your child&apos;s routine.
               </p>
             </details>
             <details className="faq-item">

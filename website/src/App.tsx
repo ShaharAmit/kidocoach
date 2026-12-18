@@ -31,7 +31,7 @@ const ROUTE_META: Record<string, { title: string; description: string }> = {
   '/terms': {
     title: 'Terms and Conditions | Kidocoach',
     description:
-      'Read the Terms and Conditions for Kidocoach, covering our daily routine app for kids, website, Early Access waitlist, and family subscriptions.',
+      'Read the Terms and Conditions for Kidocoach, covering our daily routine app for kids, website, Early Access list, subscription prices, and refunds.',
   },
   '/privacy': {
     title: 'Privacy Policy | Kidocoach',
