@@ -477,8 +477,8 @@ export default function HomePage() {
             <article className="benefit-card">
               <h3>One Account Across All Devices</h3>
               <p>
-                Subscribe in the iOS or Android app at launch. Your family subscription unlocks
-                access across iOS, Android, and web with a single parent login.
+                Set up or subscribe on the web or mobile. Your family subscription unlocks access
+                across iOS, Android, and web with a single parent login.
               </p>
             </article>
           </div>
@@ -509,10 +509,9 @@ export default function HomePage() {
             <details className="faq-item">
               <summary>Which platforms does KidoCoach support?</summary>
               <p>
-                KidoCoach is built for iOS (iPhone and iPad) and Android, with a parent account you can
-                also open on the web at kidocoach.app/profile. At launch you subscribe in the app through
-                the App Store or Google Play, and one parent subscription unlocks the app across all of
-                your family&apos;s devices.
+                KidoCoach is built for iOS (iPhone and iPad) and Android, with web account setup and
+                subscription management at kidocoach.app/profile. One parent subscription unlocks the
+                app across all of your family&apos;s devices.
               </p>
             </details>
             <details className="faq-item">
@@ -544,12 +543,11 @@ export default function HomePage() {
             <details className="faq-item">
               <summary>Who handles payments, and how do I cancel?</summary>
               <p>
-                At launch you subscribe in the app, and App Store and Google Play subscriptions are
-                managed and cancelled in those stores. When web checkout opens, website subscriptions
-                will be sold through Paddle, our authorized reseller and merchant of record, so your receipt comes from Paddle and the charge shows on your statement as
+                Website subscriptions are sold through Paddle, our authorized reseller and merchant of
+                record, so your receipt comes from Paddle and the charge shows on your statement as
                 PADDLE.NET* KIDOCOACH. We never see your card details. You can cancel anytime from your{' '}
                 <Link to="/profile">Profile page</Link> and keep access until the end of the period you
-                paid for.
+                paid for. App Store and Google Play subscriptions are managed in those stores.
               </p>
             </details>
             <details className="faq-item" id="video-transcripts">

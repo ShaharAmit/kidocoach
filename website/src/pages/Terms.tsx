@@ -21,8 +21,8 @@ export default function TermsPage() {
         <section>
           <h2>1. The Service</h2>
           <p>
-            Kidocoach is a daily routine app for kids on iPhone, iPad and Android, with a parent
-            account you can also open on this website. We are preparing for our public
+            Kidocoach is a daily routine app for kids on iPhone, iPad and Android, with an
+            account and subscriptions you can manage on this website. We are preparing for our public
             launch. Until then, you can join the Early Access list to receive launch updates and the
             Founder&apos;s Pass offer. Joining the list does not create an account or a subscription.
           </p>
