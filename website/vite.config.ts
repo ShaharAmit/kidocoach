@@ -48,7 +48,7 @@ const PRERENDERED_ROUTES: PrerenderedRoute[] = [
     fileName: 'profile/index.html',
     title: 'Parent Profile & Routine Setup | Kidocoach',
     description:
-      'Sign in or create your Kidocoach parent account to customize your child’s morning and bedtime routines and manage your family subscription.',
+      'Sign in or create your Kidocoach parent account to customize your child’s morning and bedtime routines on iPhone, iPad, Android and the web.',
     bodyHtml: `
       <main style="max-width: 920px; margin: 0 auto; padding: 72px 24px 48px; color: #173d4b; font-family: Nunito, Avenir Next, sans-serif;">
         <h1>Parent Profile &amp; Routine Setup</h1>
@@ -57,8 +57,8 @@ const PRERENDERED_ROUTES: PrerenderedRoute[] = [
         <h2>What you can do here</h2>
         <ul>
           <li><strong>Set up your child's routine:</strong> answer the 2-minute, 7-step questionnaire (name, age, wake-up time, bedtime and where mornings get stuck) and Kidocoach builds a morning and bedtime routine.</li>
-          <li><strong>Subscribe:</strong> plans start at $49.99 per year or $24.99 every 3 months (US prices; local prices may vary). One subscription covers up to 4 children on every device.</li>
-          <li><strong>Manage or cancel:</strong> web subscriptions are sold by Paddle, our merchant of record. Cancel anytime and keep access until the end of the paid period.</li>
+          <li><strong>Pricing:</strong> plans start at $49.99 per year or $24.99 every 3 months (US prices; local prices may vary). At launch you subscribe in the iOS or Android app; one subscription covers up to 4 children on every device.</li>
+          <li><strong>Manage or cancel:</strong> App Store and Google Play subscriptions are managed in those stores. Cancel anytime and keep access until the end of the paid period.</li>
         </ul>
         <p><a href="https://kidocoach.app/">Learn more about Kidocoach</a> or read our <a href="https://kidocoach.app/privacy">Privacy Policy</a>.</p>
       </main>`,
@@ -118,7 +118,7 @@ const LLMS_TXT = `# KidoCoach (kidocoach.app)
 - [Morning Routine App for Kids](https://kidocoach.app/morning-routine-for-kids): Step-by-step morning routine guide (wake up, wash face, brush teeth, get dressed, eat breakfast, pack backpack).
 - [Bedtime Routine App for Kids](https://kidocoach.app/bedtime-routine-for-kids): Calm evening routine flow (tidy toys, pajamas, brush teeth, bedtime story, sleep).
 - [Visual Routine Schedule for Kids](https://kidocoach.app/visual-routine-schedule-for-kids): How single-task visual timers and personalized voice prompts help visual learners and easily distracted children.
-- [Parent Profile & Routine Setup](https://kidocoach.app/profile): Parent sign-in, child routine setup and subscription management (opens to all families at launch; join Early Access first).
+- [Parent Profile & Routine Setup](https://kidocoach.app/profile): Parent sign-in and child routine setup (opens to all families at launch; join Early Access first). Subscriptions are bought in the iOS/Android app.
 - [Terms and Conditions](https://kidocoach.app/terms): Service terms, Early Access list, subscription prices and refund policy.
 - [Privacy Policy](https://kidocoach.app/privacy): Family data privacy, Firebase & Paddle security, and cookie/analytics consent details.
 - [Full AI Context (llms-full.txt)](https://kidocoach.app/llms-full.txt): Extended product, FAQ, and policy documentation for AI agents.
@@ -144,7 +144,7 @@ KidoCoach is tailored for children ages 2 to 12. During the 7-step setup, the ro
 Instead of overwhelming kids with a long checklist, KidoCoach presents one visual, timed activity at a time with encouraging voice cues and immediate positive feedback, making transitions easier for slow, dreamy, or easily distracted mornings. KidoCoach is an educational habit-building tool for families, not a medical or clinical device.
 
 ### Which platforms does KidoCoach support?
-KidoCoach is available for iOS (iPhone and iPad) and Android, with full web account setup and subscription management at https://kidocoach.app/profile. One parent subscription unlocks the app across all of your family's devices.
+KidoCoach is available for iOS (iPhone and iPad) and Android, with a parent account you can also open on the web at https://kidocoach.app/profile. At launch you subscribe in the app through the App Store or Google Play. One parent subscription unlocks the app across all of your family's devices.
 
 ### How do I get started or join Early Access?
 KidoCoach is preparing for its public launch. Click Join Early Access on https://kidocoach.app/ and enter your email to reserve your Founder's Pass. We'll email launch updates and let you know as soon as you can download the app and set up your child's routine.
@@ -153,7 +153,7 @@ KidoCoach is preparing for its public launch. Click Join Early Access on https:/
 Plans start at $49.99 per year or $24.99 every 3 months (US prices; local prices may vary by country and store). One subscription covers up to 4 children on iOS, Android, and Web. Early Access members get an exclusive founder's discount at launch.
 
 ### How is family privacy handled?
-KidoCoach does not sell, rent, or trade parent email addresses or family data. Analytics are strictly opt-in (and respect Global Privacy Control signals), and analytics never record a child's name, birth date, or gender. Web payments are processed securely by Paddle as merchant of record.
+KidoCoach does not sell, rent, or trade parent email addresses or family data. Analytics are strictly opt-in (and respect Global Privacy Control signals), and analytics never record a child's name, birth date, or gender. In-app purchases are processed by the App Store and Google Play; web payments, once available, are processed securely by Paddle as merchant of record.
 `;
 
 function escapeHtml(text: string): string {

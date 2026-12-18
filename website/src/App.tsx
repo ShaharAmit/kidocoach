@@ -41,7 +41,7 @@ const ROUTE_META: Record<string, { title: string; description: string }> = {
   '/profile': {
     title: 'Parent Profile & Routine Setup | Kidocoach',
     description:
-      'Sign in or create your Kidocoach parent account to customize your child’s morning and bedtime routines and manage your family subscription.',
+      'Sign in or create your Kidocoach parent account to customize your child’s morning and bedtime routines on iPhone, iPad, Android and the web.',
   },
   '/partners': {
     title: 'Partner Program | Kidocoach',
