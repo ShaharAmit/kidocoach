@@ -65,6 +65,37 @@
             "description": "Kidocoach is a daily routine app for kids (ages 2–12) that guides children step by step through morning and bedtime routines using an animated avatar coach and personalized voice prompts that speak the child's name.",
             "url": "https://kidocoach.app/",
             "publisher": { "@id": "https://kidocoach.app/#organization" },
+            "inLanguage": ["en", "es", "he"],
+            "offers": [
+              {
+                "@type": "Offer",
+                "name": "Yearly family plan (up to 4 children)",
+                "price": "49.99",
+                "priceCurrency": "USD",
+                "url": "https://kidocoach.app/profile",
+                "priceSpecification": {
+                  "@type": "UnitPriceSpecification",
+                  "price": "49.99",
+                  "priceCurrency": "USD",
+                  "billingDuration": "P1Y",
+                  "unitCode": "ANN"
+                }
+              },
+              {
+                "@type": "Offer",
+                "name": "3-month family plan (up to 4 children)",
+                "price": "24.99",
+                "priceCurrency": "USD",
+                "url": "https://kidocoach.app/profile",
+                "priceSpecification": {
+                  "@type": "UnitPriceSpecification",
+                  "price": "24.99",
+                  "priceCurrency": "USD",
+                  "billingDuration": "P3M",
+                  "referenceQuantity": { "@type": "QuantitativeValue", "value": 3, "unitCode": "MON" }
+                }
+              }
+            ],
             "audience": {
               "@type": "PeopleAudience",
               "suggestedMinAge": 2,

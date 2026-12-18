@@ -12,6 +12,7 @@ const INDEXED_ROUTES = [
   '/morning-routine-for-kids',
   '/bedtime-routine-for-kids',
   '/visual-routine-schedule-for-kids',
+  '/profile',
   '/terms',
   '/privacy',
 ];
@@ -101,6 +102,26 @@ const PRERENDERED_ROUTES: PrerenderedRoute[] = [
             <p>Kidocoach is run by Liron David (TipYourTone), a sole proprietor in Kibbutz Yiron, Israel, who is responsible for your information (the "controller"). If you have any questions about this policy, email us at privacy@kidocoach.app.</p>
           </section>
         </article>
+      </main>`,
+  },
+  {
+    // The sign-in app replaces this on load; crawlers and agents get a real page instead of the home HTML.
+    path: '/profile',
+    fileName: 'profile/index.html',
+    title: 'Parent Profile & Routine Setup | Kidocoach',
+    description:
+      'Sign in or create your Kidocoach parent account to customize your child’s morning and bedtime routines and manage your family subscription.',
+    bodyHtml: `
+      <main style="max-width: 920px; margin: 0 auto; padding: 72px 24px 48px; color: #173d4b; font-family: Nunito, Avenir Next, sans-serif;">
+        <h1>Parent Profile &amp; Routine Setup</h1>
+        <p>Sign in with Apple, Google or email to create your Kidocoach parent account. The same account works on iPhone, iPad, Android and the web.</p>
+        <h2>What you can do here</h2>
+        <ul>
+          <li><strong>Set up your child's routine:</strong> answer the 2-minute, 7-step questionnaire (name, age, wake-up time, bedtime and where mornings get stuck) and Kidocoach builds a morning and bedtime routine.</li>
+          <li><strong>Subscribe:</strong> plans start at $49.99 per year or $24.99 every 3 months (US prices; local prices may vary). One subscription covers up to 4 children on every device.</li>
+          <li><strong>Manage or cancel:</strong> web subscriptions are sold by Paddle, our merchant of record. Cancel anytime and keep access until the end of the paid period.</li>
+        </ul>
+        <p><a href="https://kidocoach.app/">Learn more about Kidocoach</a> or read our <a href="https://kidocoach.app/privacy">Privacy Policy</a>.</p>
       </main>`,
   },
   {

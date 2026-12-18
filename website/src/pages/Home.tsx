@@ -29,7 +29,7 @@ const SAMPLE_TRANSCRIPTS = [
 
 export default function HomePage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const heroStageRef = useRef<HTMLElement | null>(null);
+  const heroStageRef = useRef<HTMLDivElement | null>(null);
   const [isSignupOpen, setIsSignupOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [submitState, setSubmitState] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
@@ -229,10 +229,11 @@ export default function HomePage() {
           </div>
         </div>
 
-        <section
+        <div
           ref={heroStageRef}
           className={`hero-stage ${videoSrc && !loading && !shouldShowSignup ? 'tappable' : ''}`}
-          aria-label="Welcome video"
+          // The name starts with the visible "Tap to play" hint (WCAG 2.5.3).
+          aria-label={hasStarted && !isPaused ? 'Pause welcome video' : 'Tap to play welcome video'}
           onClick={(e) => handleVideoAreaActivate(e)}
           onTouchStart={(e) => handleVideoAreaActivate(e)}
           onKeyDown={(event) => {
@@ -337,7 +338,7 @@ export default function HomePage() {
           {shouldShowSignup ? (
             <p className="signup-ready-hint">Early access is open now</p>
           ) : null}
-        </section>
+        </div>
 
         <SampleClipSwitcher
           clips={siteConfig.sampleClips ?? []}
@@ -363,6 +364,8 @@ export default function HomePage() {
           <img
             className="store-badge ios"
             src="/badge-app-store.svg"
+            width={120}
+            height={40}
             alt="Coming soon to the App Store"
           />
         </button>
@@ -375,6 +378,8 @@ export default function HomePage() {
           <img
             className="store-badge android"
             src="/badge-google-play.svg"
+            width={180}
+            height={53}
             alt="Coming soon to Google Play"
           />
         </button>
