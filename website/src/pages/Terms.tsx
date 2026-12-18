@@ -42,7 +42,8 @@ export default function TermsPage() {
         <section>
           <h2>3. App Features and Pricing</h2>
           <p>
-            Plans are $49.99 per year or $24.99 every 3 months (US prices; local prices and taxes may
+            Kidocoach is in pre-launch, and subscriptions are not available for purchase yet. At launch,
+            plans will be $49.99 per year or $24.99 every 3 months (US prices; local prices and taxes may
             vary). The price and renewal terms shown at checkout apply. We may add, change or remove
             features over time.
           </p>

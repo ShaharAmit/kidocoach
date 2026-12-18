@@ -57,7 +57,7 @@ const PRERENDERED_ROUTES: PrerenderedRoute[] = [
         <h2>What you can do here</h2>
         <ul>
           <li><strong>Set up your child's routine:</strong> answer the 2-minute, 7-step questionnaire (name, age, wake-up time, bedtime and where mornings get stuck) and Kidocoach builds a morning and bedtime routine.</li>
-          <li><strong>Pricing:</strong> plans start at $49.99 per year or $24.99 every 3 months (US prices; local prices may vary). At launch you subscribe in the iOS or Android app; one subscription covers up to 4 children on every device.</li>
+          <li><strong>Pricing:</strong> we&rsquo;re in pre-launch, so subscriptions aren&rsquo;t available yet. At launch, plans will be $49.99 per year or $24.99 every 3 months (US prices; local prices may vary). At launch you subscribe in the iOS or Android app; one subscription covers up to 4 children on every device.</li>
           <li><strong>Manage or cancel:</strong> App Store and Google Play subscriptions are managed in those stores. Cancel anytime and keep access until the end of the paid period.</li>
         </ul>
         <p><a href="https://kidocoach.app/">Learn more about Kidocoach</a> or read our <a href="https://kidocoach.app/privacy">Privacy Policy</a>.</p>
@@ -101,7 +101,7 @@ const LLMS_TXT = `# KidoCoach (kidocoach.app)
 - **App Languages:** English, Spanish and Hebrew (coach videos, personalized greetings, captions and app text; the website is in English)
 - **Family Plan:** Up to 4 children per parent account, each with their own routines, stars and reminders, on one subscription
 - **Launch Status:** Preparing for public launch. Parents can join the Early Access list on https://kidocoach.app/ (Join Early Access) for launch updates and the Founder's Pass discount.
-- **Pricing:** Plans from $49.99/year or $24.99 every 3 months (US prices; local prices may vary by country and store). Early Access members get an exclusive founder's discount at launch.
+- **Pricing:** Pre-launch: subscriptions are not available yet. At launch, plans from $49.99/year or $24.99 every 3 months (US prices; local prices may vary by country and store). Early Access members get an exclusive founder's discount at launch.
 - **Website:** https://kidocoach.app/
 - **Support Contact:** admin@kidocoach.app
 - **Disclaimer:** KidoCoach is a consumer family habit-building and educational routine app, not a medical or clinical device.
@@ -150,7 +150,7 @@ KidoCoach is available for iOS (iPhone and iPad) and Android, with a parent acco
 KidoCoach is preparing for its public launch. Click Join Early Access on https://kidocoach.app/ and enter your email to reserve your Founder's Pass. We'll email launch updates and let you know as soon as you can download the app and set up your child's routine.
 
 ### How much does KidoCoach cost?
-Plans start at $49.99 per year or $24.99 every 3 months (US prices; local prices may vary by country and store). One subscription covers up to 4 children on iOS, Android, and Web. Early Access members get an exclusive founder's discount at launch.
+KidoCoach is in pre-launch, so subscriptions aren't available yet. At launch, plans will be $49.99 per year or $24.99 every 3 months (US prices; local prices may vary by country and store). One subscription covers up to 4 children on iOS, Android, and Web. Early Access members get an exclusive founder's discount at launch.
 
 ### How is family privacy handled?
 KidoCoach does not sell, rent, or trade parent email addresses or family data. Analytics are strictly opt-in (and respect Global Privacy Control signals), and analytics never record a child's name, birth date, or gender. In-app purchases are processed by the App Store and Google Play; web payments, once available, are processed securely by Paddle as merchant of record.
