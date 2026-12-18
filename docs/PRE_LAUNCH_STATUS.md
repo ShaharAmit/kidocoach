@@ -25,6 +25,11 @@ Checked on **2026-12-12** by going through `docs/`, `README.md` and `website/REA
 - [ ] **Promote the store builds**: Android's latest build is a draft on the internal track; iOS needs App Store submission.
 - [ ] Decide whether the **partner program** opens at launch: `npm run affiliates -- program open` (functions). Closed by default; only invited emails see it (ADR-021).
 
+### Website at launch
+
+- [ ] **Store badges → real store links** once the apps are public. Today both badges open the Early Access sign-up (`floating-store-links` in `website/src/pages/Home.tsx`). Make them `<a href>` links to the App Store (`id6774532766`) and Google Play (`com.kidocoach.app`), check `public_site/config.appStoreUrl` / `playStoreUrl`, and add both URLs to `sameAs` in the Organization JSON-LD in `website/index.html`. Optional: `<meta name="apple-itunes-app" content="app-id=6774532766">` for Safari's install banner.
+- [ ] **Website translations (Spanish, Hebrew)**: per-language prerendered pages (`PRERENDERED_ROUTES` in `website/vite.config.ts`) with `hreflang` alternates, sitemap entries, and `lang`/`dir="rtl"` for Hebrew. Then drop "the website is in English" from `llms.txt`.
+
 ### Not blocking
 
 - Activity media: Spanish and Hebrew are 16/16 complete. English is published for all 16 activities, but 12 archive folders lack the TTS WAV and `player.html` (`kidocoach-assets/routines/STATUS.md`, generated 2026-12-01). The app is unaffected.
@@ -32,6 +37,8 @@ Checked on **2026-12-12** by going through `docs/`, `README.md` and `website/REA
 ## Done (verified in the docs)
 
 Owner name in the privacy policy, postal address for marketing emails, Google Cloud / GA4 / Paddle / RevenueCat data processing terms, GA4 retention / signals / sharing settings, GA4 custom dimensions, BigQuery link, automatic analytics deletion, RevenueCat secret key with customer write, website with no third-party requests before consent, an app build with the current profile shape, Firestore backups (35 days), App Store privacy labels and privacy policy URL.
+
+2026-12-18 website speed and search: Lighthouse mobile 39 → 98–99 (main content at 2.2 s, was 10.5 s; page 0.8 MB, was 13 MB), SEO 100. Unknown URLs return a real 404 page. The page, JSON-LD and `llms.txt` mention 4 children and English/Spanish/Hebrew (commits e929636, 3b6947d).
 
 ## TestFlight testers (2026-12-12)
 
