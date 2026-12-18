@@ -173,6 +173,7 @@ const LLMS_TXT = `# KidoCoach (kidocoach.app)
 - **Platforms:** iOS (iPhone, iPad), Android, and Web account & routine setup at https://kidocoach.app/profile
 - **App Languages:** English, Spanish and Hebrew (coach videos, personalized greetings, captions and app text; the website is in English)
 - **Family Plan:** Up to 4 children per parent account, each with their own routines, stars and reminders, on one subscription
+- **Pricing:** Plans from $49.99/year or $24.99 every 3 months (US prices; local prices may vary by country and store). Early Access members get an exclusive founder's discount at launch.
 - **Website:** https://kidocoach.app/
 - **Support Contact:** admin@kidocoach.app
 - **Disclaimer:** KidoCoach is a consumer family habit-building and educational routine app, not a medical or clinical device.
@@ -216,6 +217,9 @@ Instead of overwhelming kids with a long checklist, KidoCoach presents one visua
 
 ### Which platforms does KidoCoach support?
 KidoCoach is available for iOS (iPhone and iPad) and Android, with full web account setup and subscription management at https://kidocoach.app/profile. One parent subscription unlocks the app across all of your family's devices.
+
+### How much does KidoCoach cost?
+Plans start at $49.99 per year or $24.99 every 3 months (US prices; local prices may vary by country and store). One subscription covers up to 4 children on iOS, Android, and Web. Early Access members get an exclusive founder's discount at launch.
 
 ### How is family privacy handled?
 KidoCoach does not sell, rent, or trade parent email addresses or family data. Analytics are strictly opt-in (and respect Global Privacy Control signals), and analytics never record a child's name, birth date, or gender. Web payments are processed securely by Paddle as merchant of record.

@@ -40,6 +40,8 @@ Owner name in the privacy policy, postal address for marketing emails, Google Cl
 
 2026-12-18 website speed and search: Lighthouse mobile 39 → 98–99 (main content at 2.2 s, was 10.5 s; page 0.8 MB, was 13 MB), SEO 100. Unknown URLs return a real 404 page. The page, JSON-LD and `llms.txt` mention 4 children and English/Spanish/Hebrew (commits e929636, 3b6947d).
 
+2026-12-18 prices: the US base price is the same on all three channels: App Store, Google Play and web (Paddle). Yearly is $49.99 and 3 months is $24.99. Other countries differ because each store converts on its own (e.g. App Store €59.99 / £49.99 / ₪149.90 yearly, Play €54.99 / £46.49 / ₪149.90). The web charges USD everywhere, and Paddle adds tax by location. The website now shows "Plans from $49.99/year or $24.99 every 3 months (US prices; local prices may vary). Early Access members get an exclusive founder's discount at launch" in the home FAQ (React and static fallback), the FAQ JSON-LD and `llms.txt` / `llms-full.txt` (`website/vite.config.ts`). **If the base price changes, update all four places.**
+
 ## TestFlight testers (2026-12-12)
 
 - Invited a new tester (Nitsan) to the App Store Connect team as **Developer**, with access to the KidoCoach app only and no device provisioning. The invitation expires on **2026-12-15**. Internal testers must be team members, so Apple refuses to add them to the internal group **"KidoCoach testers"** (every build) until they accept. Add them there once they do.

@@ -518,6 +518,14 @@ export default function HomePage() {
               </p>
             </details>
             <details className="faq-item">
+              <summary>How much does KidoCoach cost?</summary>
+              <p>
+                Plans start at $49.99 per year or $24.99 every 3 months (US prices; local prices may
+                vary by country and store). One subscription covers up to 4 children on iOS, Android,
+                and Web. Early Access members get an exclusive founder&apos;s discount at launch.
+              </p>
+            </details>
+            <details className="faq-item">
               <summary>Who handles payments, and how do I cancel?</summary>
               <p>
                 Website subscriptions are sold through Paddle, our authorized reseller and merchant of
